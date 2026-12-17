@@ -29,6 +29,7 @@ Para gerar o `.rbxlx` de novo depois de mudar o código: `rojo build -o PoderesA
 | **Z / X / C** | Habilidades do seu poder (miram onde está o mouse) |
 | **F** | Despertar (a partir do nível 5): dano x1,5 e energia em dobro por 15s |
 | **P** | Abrir/fechar a tela de Poderes (roleta e coleção) |
+| **L** | Abrir/fechar a Loja |
 
 No celular, toque nos botões da barra de baixo (a mira é o centro da tela).
 
@@ -52,11 +53,7 @@ Aperte **P** (ou o botão **🎲 Poderes**) e clique em **GIRAR**. Cada giro sor
 +1 grátis a cada 10 minutos jogando. No **Studio** você ganha +20 giros extras para testar
 (mude `StudioBonusSpins` para 0 para desligar).
 
-**Vender giros por Robux (opcional):** crie um *Developer Product* no Creator Hub e coloque o ID em
-`Powers.Spin.ProductId` (`src/shared/Powers.luau`). O botão de compra aparece sozinho. O jogo já:
-- mostra as chances de cada poder (o Roblox exige isso para itens aleatórios pagos);
-- esconde a compra nos países onde itens aleatórios pagos são proibidos;
-- só confirma a compra depois de salvar, e nunca entrega a mesma compra duas vezes.
+Pacotes de giros por Robux ficam na **Loja** (veja abaixo).
 
 Todos esses números (chances, giros, garantia) ficam em `src/shared/Powers.luau`.
 
@@ -91,6 +88,37 @@ Dica: o Gelo deixa inimigos lentos e congela os normais, mas o chefe só fica um
 
 Cada habilidade gasta **energia** (regenera sozinha) e tem **tempo de recarga**.
 Causar dano dá XP; cada nível aumenta o dano em 5%.
+
+## Loja (Game Passes e giros)
+
+Aperte **L** ou o botão **🛒 Loja**.
+
+| Game Pass | Efeito |
+|---|---|
+| ⭐ **VIP** | +25% de XP e etiqueta **[VIP]** dourada; o servidor anuncia quando alguém vira VIP |
+| 📈 **XP em Dobro** | 2× XP em tudo (com o VIP: 2,5×) |
+| 🍀 **Sorte Lendária** | Épico e Lendário com chance em dobro na roleta (12%→24% e 3%→6%) |
+| ⚡ **Energia+** | +50% de energia máxima e regeneração |
+
+Pacotes de giros (Developer Products): **5 Giros** e **15 Giros**.
+
+### Como ativar a loja
+1. Publique o jogo (*File > Publish to Roblox*).
+2. No [Creator Hub](https://create.roblox.com), abra seu jogo e vá em **Monetization**:
+   - **Passes:** crie os 4 Game Passes e defina o preço de cada um.
+   - **Developer Products:** crie os 2 pacotes de giros e defina o preço.
+3. Copie cada ID para o campo `Id` correspondente em **`src/shared/Shop.luau`**.
+
+O preço aparece sozinho na loja, porque é lido do Roblox. Itens com `Id = 0` ficam escondidos no jogo
+publicado, e no Studio aparecem como "ID não configurado".
+
+**Testar os efeitos sem comprar:** em `Shop.luau`, coloque `StudioGiveAllPasses = true`. Isso só
+vale no Studio.
+
+**Regras do Roblox que o jogo já cumpre:**
+- A roleta mostra a chance real de cada poder, já contando a Sorte Lendária de quem tem o passe.
+- A Sorte Lendária e os giros ficam escondidos nos países onde é proibido vender itens aleatórios.
+- A compra de giros só é confirmada depois de salvar, e a mesma compra nunca é entregue duas vezes.
 
 ## Animações de ataque
 
@@ -156,6 +184,7 @@ aparece um aviso `[Sons]` no Output dizendo qual.
 src/
   shared/            (ReplicatedStorage.Shared — servidor e cliente leem)
     Powers.luau      ← TODA a configuração: poderes, raridades, giros, dano, recarga, energia, níveis
+    Shop.luau        ← Game Passes e pacotes de giros (coloque os IDs aqui)
     Sounds.luau      ← lista de sons (troque os IDs aqui)
     Poses.luau       ← animações de ataque por código (quadros-chave)
     Net.luau         ← RemoteEvents
@@ -167,7 +196,8 @@ src/
     DataService      ← salva nível, XP, poder, coleção, giros e abates (DataStore)
     LeaderstatsService ← colunas da lista de jogadores e etiqueta em cima da cabeça
     LeaderboardService ← placares globais TOP 10 no mapa
-    SpinService      ← roleta: sorteio, garantia, giro grátis e compra por Robux
+    SpinService      ← roleta: sorteio, garantia e giro grátis
+    ShopService      ← loja: Game Passes, compra de giros e regras do Roblox
     DummyService     ← bonecos de treino
     EnemyConfig      ← TODA a configuração de inimigos e do chefão (vida, dano, XP...)
     EnemyService     ← inteligência dos inimigos do acampamento
@@ -181,6 +211,7 @@ src/
     PoseAnimator     ← motor que toca as poses girando as juntas do personagem
     Hud              ← interface (barras, botões, avisos, barra do chefe)
     PowerMenu        ← tela de Poderes: roleta e coleção
+    ShopMenu         ← tela da Loja
     UI               ← ajudantes para criar interface
 ```
 
@@ -196,4 +227,5 @@ Para um comportamento totalmente novo, crie uma função com esse nome em `src/s
 
 ## Ideias para os próximos passos
 - Mapa com arena PvP e zona segura
-- Loja com Game Pass
+- Missões diárias com recompensas
+- Mais poderes e um segundo chefão

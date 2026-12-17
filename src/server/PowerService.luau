@@ -9,6 +9,7 @@ local Net = require(Shared:WaitForChild("Net"))
 local Abilities = require(script.Parent.Abilities)
 local VFX = require(script.Parent.VFX)
 local Poses = require(Shared:WaitForChild("Poses"))
+local Shop = require(Shared:WaitForChild("Shop"))
 
 local PowerService = {}
 
@@ -147,7 +148,7 @@ local function onCast(player: Player, key: unknown, target: unknown)
 	end
 	if not ok or result == false then
 		-- Falhou (ex.: nenhum alvo no alcance): devolve energia e cooldown
-		player:SetAttribute("Energy", math.min(Powers.MaxEnergy, (player:GetAttribute("Energy") or 0) + ability.Energy))
+		player:SetAttribute("Energy", math.min(Powers.GetMaxEnergy(player), (player:GetAttribute("Energy") or 0) + ability.Energy))
 		player:SetAttribute(cdAttr, 0)
 		if ok then
 			Notify:FireClient(player, "Nenhum alvo no alcance.", Color3.fromRGB(200, 200, 200))
@@ -199,7 +200,7 @@ local function onAwaken(player: Player)
 
 	player:SetAttribute("CD_" .. cfg.Key, now() + cfg.Cooldown)
 	player:SetAttribute("Awakened", true)
-	player:SetAttribute("Energy", Powers.MaxEnergy)
+	player:SetAttribute("Energy", Powers.GetMaxEnergy(player))
 	auraCleanup[player] = VFX.AttachAura(character, power.Color, power.Theme)
 	local characterHumanoid = character:FindFirstChildOfClass("Humanoid")
 	if characterHumanoid then
@@ -233,7 +234,7 @@ function PowerService.Start()
 		resetCooldowns(player)
 		player.CharacterAdded:Connect(function()
 			endAwakening(player) -- morreu: perde o Despertar
-			player:SetAttribute("Energy", Powers.MaxEnergy)
+			player:SetAttribute("Energy", Powers.GetMaxEnergy(player))
 		end)
 	end
 	Players.PlayerAdded:Connect(setupPlayer)
@@ -254,12 +255,12 @@ function PowerService.Start()
 			task.wait(TICK)
 			for _, player in Players:GetPlayers() do
 				local energy = player:GetAttribute("Energy")
-				if energy and energy < Powers.MaxEnergy then
-					local regen = Powers.EnergyRegen * TICK
+				if energy and energy < Powers.GetMaxEnergy(player) then
+					local regen = Powers.EnergyRegen * TICK * Shop.EnergyMultiplier(player)
 					if player:GetAttribute("Awakened") then
 						regen *= Powers.Awakening.RegenMultiplier
 					end
-					player:SetAttribute("Energy", math.min(Powers.MaxEnergy, energy + regen))
+					player:SetAttribute("Energy", math.min(Powers.GetMaxEnergy(player), energy + regen))
 				end
 			end
 		end

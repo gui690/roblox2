@@ -381,8 +381,8 @@ end
 RunService.RenderStepped:Connect(function()
 	updateBossBar()
 	local energy = player:GetAttribute("Energy") or 0
-	energyFill.Size = UDim2.fromScale(math.clamp(energy / Powers.MaxEnergy, 0, 1), 1)
-	energyText.Text = ("Energia %d / %d"):format(math.floor(energy), Powers.MaxEnergy)
+	energyFill.Size = UDim2.fromScale(math.clamp(energy / Powers.GetMaxEnergy(player), 0, 1), 1)
+	energyText.Text = ("Energia %d / %d"):format(math.floor(energy), Powers.GetMaxEnergy(player))
 
 	local level = player:GetAttribute("Level") or 1
 	local xp = player:GetAttribute("XP") or 0

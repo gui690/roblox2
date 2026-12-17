@@ -17,7 +17,7 @@
 
 local Powers = {}
 
-Powers.MaxEnergy = 100
+Powers.MaxEnergy = 100 -- energia máxima normal (o passe Energia+ aumenta)
 Powers.EnergyRegen = 10 -- por segundo
 Powers.PvP = true -- false = poderes só acertam bonecos/NPCs
 
@@ -38,13 +38,44 @@ Powers.Order = { "Chama", "Gelo", "Raio", "Vendaval", "Sombra", "Estelar" }
 
 -- RARIDADES: Chance em % (a soma deve dar 100).
 -- DuplicateXP = XP ganho ao tirar um poder que você já tem.
+-- Lucky = true: chance multiplicada pelo passe Sorte Lendária (as outras diminuem).
 Powers.RarityOrder = { "Comum", "Raro", "Épico", "Lendário" }
 Powers.Rarities = {
 	["Comum"] = { Chance = 55, Color = Color3.fromRGB(190, 190, 200), DuplicateXP = 40 },
 	["Raro"] = { Chance = 30, Color = Color3.fromRGB(70, 150, 255), DuplicateXP = 80 },
-	["Épico"] = { Chance = 12, Color = Color3.fromRGB(185, 85, 255), DuplicateXP = 160 },
-	["Lendário"] = { Chance = 3, Color = Color3.fromRGB(255, 190, 40), DuplicateXP = 400 },
+	["Épico"] = { Chance = 12, Color = Color3.fromRGB(185, 85, 255), DuplicateXP = 160, Lucky = true },
+	["Lendário"] = { Chance = 3, Color = Color3.fromRGB(255, 190, 40), DuplicateXP = 400, Lucky = true },
 }
+
+-- Chance real de cada raridade (%) com um multiplicador de sorte (1 = normal).
+-- As raridades "Lucky" são multiplicadas e as outras diminuem para a soma continuar 100.
+function Powers.GetChances(luck: number): { [string]: number }
+	local luckyTotal, otherTotal = 0, 0
+	for _, rarity in Powers.Rarities do
+		if rarity.Lucky then
+			luckyTotal += rarity.Chance * luck
+		else
+			otherTotal += rarity.Chance
+		end
+	end
+	-- se as raridades com sorte passarem de 100%, encolhe todas para caber
+	local luckyScale = if luckyTotal > 100 then 100 / luckyTotal else 1
+	luckyTotal = math.min(luckyTotal, 100)
+	local chances = {}
+	for name, rarity in Powers.Rarities do
+		if rarity.Lucky then
+			chances[name] = rarity.Chance * luck * luckyScale
+		else
+			chances[name] = if otherTotal > 0 then rarity.Chance * (100 - luckyTotal) / otherTotal else 0
+		end
+	end
+	return chances
+end
+
+-- Energia máxima deste jogador (o servidor guarda no Attribute "MaxEnergy")
+function Powers.GetMaxEnergy(player: Player): number
+	return player:GetAttribute("MaxEnergy") or Powers.MaxEnergy
+end
 
 -- GIROS
 Powers.Spin = {
@@ -54,11 +85,7 @@ Powers.Spin = {
 	FreeSpinInterval = 600, -- 1 giro grátis a cada 10 minutos jogando
 	PityLimit = 40, -- garante um Lendário em no máximo 40 giros
 	StudioBonusSpins = 20, -- giros extras só no Studio, para testar (0 = desligado)
-
-	-- Venda de giros por Robux (opcional). Crie um "Developer Product" no
-	-- Creator Hub e coloque o ID aqui. Com 0, o botão de compra não aparece.
-	ProductId = 0,
-	ProductSpins = 5,
+	-- A venda de giros por Robux fica na loja: src/shared/Shop.luau
 }
 
 Powers.List = {

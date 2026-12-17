@@ -2,10 +2,10 @@
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
-local PolicyService = game:GetService("PolicyService")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Powers = require(Shared:WaitForChild("Powers"))
+local Shop = require(Shared:WaitForChild("Shop"))
 local Net = require(Shared:WaitForChild("Net"))
 local UI = require(script.Parent:WaitForChild("UI"))
 local Hud = require(script.Parent:WaitForChild("Hud"))
@@ -25,7 +25,6 @@ local player = Players.LocalPlayer
 
 local SpinRemote = Net.Get("Spin")
 local SelectPower = Net.Get("SelectPower")
-local BuySpins = Net.Get("BuySpins")
 
 local ROULETTE_TIME = 2.3 -- segundos (o servidor espera 2.5s entre giros)
 
@@ -44,7 +43,8 @@ local function chanceText(id: string): string
 			count += 1
 		end
 	end
-	local chance = Powers.Rarities[rarityName].Chance / math.max(1, count)
+	local chances = Powers.GetChances(Shop.LuckMultiplier(player)) -- com o passe de sorte, se tiver
+	local chance = chances[rarityName] / math.max(1, count)
 	return (string.format("%.2f", chance):gsub("%.?0+$", ""):gsub("%.", ","))
 end
 
@@ -176,7 +176,7 @@ local pityLabel = infoLine(204)
 local freeLabel = infoLine(226)
 
 -- Chances de cada raridade (o Roblox exige mostrar isso se vender giros)
-make("TextLabel", {
+local oddsTitle: TextLabel = make("TextLabel", {
 	Position = UDim2.fromOffset(14, 254),
 	Size = UDim2.new(1, -28, 0, 20),
 	BackgroundTransparency = 1,
@@ -188,13 +188,28 @@ make("TextLabel", {
 	ZIndex = 12,
 	Parent = left,
 })
+local oddsLabels: { [string]: TextLabel } = {}
 for i, rarityName in Powers.RarityOrder do
-	local rarity = Powers.Rarities[rarityName]
 	local label = infoLine(254 + i * 20)
 	label.Font = FONT
-	label.TextColor3 = rarity.Color
-	label.Text = ("  %s — %s%%"):format(rarityName, tostring(rarity.Chance))
+	label.TextColor3 = Powers.Rarities[rarityName].Color
+	oddsLabels[rarityName] = label
 end
+
+local function percent(value: number): string
+	return (string.format("%.1f", value):gsub("%.0$", ""):gsub("%.", ","))
+end
+
+-- Mostra as chances reais deste jogador (o Roblox exige mostrar as chances de itens aleatórios)
+local function refreshOdds()
+	local luck = Shop.LuckMultiplier(player)
+	local chances = Powers.GetChances(luck)
+	for rarityName, label in oddsLabels do
+		label.Text = ("  %s — %s%%"):format(rarityName, percent(chances[rarityName]))
+	end
+	oddsTitle.Text = if luck > 1 then "Chances (🍀 Sorte ativa):" else "Chances:"
+end
+refreshOdds()
 
 local buyButton = make("TextButton", {
 	AnchorPoint = Vector2.new(0, 1),
@@ -204,21 +219,10 @@ local buyButton = make("TextButton", {
 	Font = FONT,
 	TextSize = 16,
 	TextColor3 = Color3.new(1, 1, 1),
-	Text = ("Comprar %d giros (Robux)"):format(Powers.Spin.ProductSpins),
-	Visible = false,
+	Text = "🛒 Mais giros e passes na Loja",
 	ZIndex = 12,
 	Parent = left,
 }, { corner(10) })
-
--- Só mostra a compra se houver produto e o país do jogador permitir
-if Powers.Spin.ProductId ~= 0 then
-	task.spawn(function()
-		local ok, info = pcall(function()
-			return PolicyService:GetPolicyInfoForPlayerAsync(player)
-		end)
-		buyButton.Visible = ok and not info.ArePaidRandomItemsRestricted
-	end)
-end
 
 -- Lado direito: coleção ---------------------------------------------------
 
@@ -295,6 +299,7 @@ for i, id in Powers.Order do
 		TextColor3 = rarity.Color,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Text = ("%s • %s%%"):format(power.Rarity, chanceText(id)),
+		Name = "Chance",
 		ZIndex = 13,
 		Parent = frame,
 	})
@@ -510,8 +515,23 @@ spinButton.Activated:Connect(function()
 	end)
 end)
 
+local onShopRequested: (() -> ())? = nil
 buyButton.Activated:Connect(function()
-	BuySpins:FireServer()
+	Effects.Play("Clique")
+	if onShopRequested then
+		onShopRequested()
+	end
+end)
+
+-- Quando comprar o passe de sorte, atualiza as chances na tela
+player:GetAttributeChangedSignal("Pass_Sorte"):Connect(function()
+	refreshOdds()
+	for id, card in cards do
+		local label = card.Frame:FindFirstChild("Chance") :: TextLabel?
+		if label then
+			label.Text = ("%s • %s%%"):format(Powers.List[id].Rarity, chanceText(id))
+		end
+	end
 end)
 
 closeButton.Activated:Connect(function()
@@ -542,6 +562,11 @@ end
 
 function PowerMenu.IsVisible(): boolean
 	return window.Visible
+end
+
+-- Chamado quando o jogador clica para ir à loja
+function PowerMenu.OnShopRequested(callback: () -> ())
+	onShopRequested = callback
 end
 
 function PowerMenu.Toggle()

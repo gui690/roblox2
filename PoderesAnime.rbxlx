@@ -39,7 +39,7 @@ local REMOTES = {
 	"DamageNumber", -- servidor -> cliente: (posicao, dano, cor)
 	"Spin", -- cliente -> servidor: girar a roleta
 	"SpinResult", -- servidor -> cliente: (idDoPoder, eNovo, equipouSozinho)
-	"BuySpins", -- cliente -> servidor: comprar giros com Robux
+	"Buy", -- cliente -> servidor: comprar na loja ("Pass" ou "Product", chave)
 	"Effect", -- servidor -> clientes: ("Sound", nome, posicao, tom) ou ("Shake", posicao, forca, raio)
 }
 
@@ -274,7 +274,7 @@ return Poses
 
 local Powers = {}
 
-Powers.MaxEnergy = 100
+Powers.MaxEnergy = 100 -- energia máxima normal (o passe Energia+ aumenta)
 Powers.EnergyRegen = 10 -- por segundo
 Powers.PvP = true -- false = poderes só acertam bonecos/NPCs
 
@@ -295,13 +295,44 @@ Powers.Order = { "Chama", "Gelo", "Raio", "Vendaval", "Sombra", "Estelar" }
 
 -- RARIDADES: Chance em % (a soma deve dar 100).
 -- DuplicateXP = XP ganho ao tirar um poder que você já tem.
+-- Lucky = true: chance multiplicada pelo passe Sorte Lendária (as outras diminuem).
 Powers.RarityOrder = { "Comum", "Raro", "Épico", "Lendário" }
 Powers.Rarities = {
 	["Comum"] = { Chance = 55, Color = Color3.fromRGB(190, 190, 200), DuplicateXP = 40 },
 	["Raro"] = { Chance = 30, Color = Color3.fromRGB(70, 150, 255), DuplicateXP = 80 },
-	["Épico"] = { Chance = 12, Color = Color3.fromRGB(185, 85, 255), DuplicateXP = 160 },
-	["Lendário"] = { Chance = 3, Color = Color3.fromRGB(255, 190, 40), DuplicateXP = 400 },
+	["Épico"] = { Chance = 12, Color = Color3.fromRGB(185, 85, 255), DuplicateXP = 160, Lucky = true },
+	["Lendário"] = { Chance = 3, Color = Color3.fromRGB(255, 190, 40), DuplicateXP = 400, Lucky = true },
 }
+
+-- Chance real de cada raridade (%) com um multiplicador de sorte (1 = normal).
+-- As raridades "Lucky" são multiplicadas e as outras diminuem para a soma continuar 100.
+function Powers.GetChances(luck: number): { [string]: number }
+	local luckyTotal, otherTotal = 0, 0
+	for _, rarity in Powers.Rarities do
+		if rarity.Lucky then
+			luckyTotal += rarity.Chance * luck
+		else
+			otherTotal += rarity.Chance
+		end
+	end
+	-- se as raridades com sorte passarem de 100%, encolhe todas para caber
+	local luckyScale = if luckyTotal > 100 then 100 / luckyTotal else 1
+	luckyTotal = math.min(luckyTotal, 100)
+	local chances = {}
+	for name, rarity in Powers.Rarities do
+		if rarity.Lucky then
+			chances[name] = rarity.Chance * luck * luckyScale
+		else
+			chances[name] = if otherTotal > 0 then rarity.Chance * (100 - luckyTotal) / otherTotal else 0
+		end
+	end
+	return chances
+end
+
+-- Energia máxima deste jogador (o servidor guarda no Attribute "MaxEnergy")
+function Powers.GetMaxEnergy(player: Player): number
+	return player:GetAttribute("MaxEnergy") or Powers.MaxEnergy
+end
 
 -- GIROS
 Powers.Spin = {
@@ -311,11 +342,7 @@ Powers.Spin = {
 	FreeSpinInterval = 600, -- 1 giro grátis a cada 10 minutos jogando
 	PityLimit = 40, -- garante um Lendário em no máximo 40 giros
 	StudioBonusSpins = 20, -- giros extras só no Studio, para testar (0 = desligado)
-
-	-- Venda de giros por Robux (opcional). Crie um "Developer Product" no
-	-- Creator Hub e coloque o ID aqui. Com 0, o botão de compra não aparece.
-	ProductId = 0,
-	ProductSpins = 5,
+	-- A venda de giros por Robux fica na loja: src/shared/Shop.luau
 }
 
 Powers.List = {
@@ -606,6 +633,113 @@ return Powers
       </Item>
       <Item class="ModuleScript" referent="6">
         <Properties>
+          <string name="Name">Shop</string>
+          <string name="Source"><![CDATA[-- Shop: configuração da LOJA (Game Passes e pacotes de giros).
+--
+-- COMO ATIVAR:
+--  1. Publique o jogo (File > Publish to Roblox).
+--  2. No Creator Hub (create.roblox.com) > seu jogo > Monetization:
+--       - Passes: crie um Game Pass para cada item de Shop.Passes e defina o preço.
+--       - Developer Products: crie um para cada item de Shop.Products.
+--  3. Copie o ID de cada um e coloque no campo Id abaixo.
+-- Itens com Id = 0 não aparecem no jogo publicado (no Studio aparecem como "ID não configurado").
+-- O preço é lido do Roblox automaticamente, não precisa colocar aqui.
+
+local Shop = {}
+
+-- true = no Studio você "tem" todos os passes, para testar os efeitos sem comprar
+Shop.StudioGiveAllPasses = false
+
+Shop.PassOrder = { "VIP", "XPDobro", "Sorte", "Energia" }
+
+Shop.Passes = {
+	VIP = {
+		Id = 0,
+		Name = "VIP",
+		Icon = "⭐",
+		Description = "+25% de XP e etiqueta VIP dourada em cima da cabeça.",
+		Color = Color3.fromRGB(255, 200, 60),
+		XPMultiplier = 1.25,
+	},
+	XPDobro = {
+		Id = 0,
+		Name = "XP em Dobro",
+		Icon = "📈",
+		Description = "Ganhe o dobro de XP em tudo. Acumula com o VIP!",
+		Color = Color3.fromRGB(90, 220, 120),
+		XPMultiplier = 2,
+	},
+	Sorte = {
+		Id = 0,
+		Name = "Sorte Lendária",
+		Icon = "🍀",
+		Description = "Chances de Épico e Lendário em DOBRO na roleta.",
+		Color = Color3.fromRGB(185, 85, 255),
+		LuckMultiplier = 2,
+		RandomItems = true, -- mexe em itens aleatórios: escondido onde a lei proíbe
+	},
+	Energia = {
+		Id = 0,
+		Name = "Energia+",
+		Icon = "⚡",
+		Description = "+50% de energia máxima e regeneração mais rápida.",
+		Color = Color3.fromRGB(80, 170, 255),
+		EnergyMultiplier = 1.5,
+	},
+}
+
+Shop.ProductOrder = { "Giros5", "Giros15" }
+
+Shop.Products = {
+	Giros5 = {
+		Id = 0,
+		Name = "5 Giros",
+		Icon = "🎲",
+		Description = "5 giros na roleta de poderes.",
+		Color = Color3.fromRGB(120, 70, 255),
+		Spins = 5,
+		RandomItems = true,
+	},
+	Giros15 = {
+		Id = 0,
+		Name = "15 Giros",
+		Icon = "🎲",
+		Description = "15 giros na roleta. Melhor oferta!",
+		Color = Color3.fromRGB(255, 120, 60),
+		Spins = 15,
+		RandomItems = true,
+	},
+}
+
+-- Efeitos dos passes (o servidor marca o Attribute "Pass_<chave>" em quem tem o passe)
+local function multiplier(player: Player, field: string): number
+	local result = 1
+	for key, pass in Shop.Passes do
+		if pass[field] and player:GetAttribute("Pass_" .. key) then
+			result *= pass[field]
+		end
+	end
+	return result
+end
+
+function Shop.XPMultiplier(player: Player): number
+	return multiplier(player, "XPMultiplier")
+end
+
+function Shop.EnergyMultiplier(player: Player): number
+	return multiplier(player, "EnergyMultiplier")
+end
+
+function Shop.LuckMultiplier(player: Player): number
+	return multiplier(player, "LuckMultiplier")
+end
+
+return Shop
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="7">
+        <Properties>
           <string name="Name">Sounds</string>
           <string name="Source"><![CDATA[-- Sounds: TODOS os sons do jogo.
 -- Cada som tem uma lista de candidatos ("Ids"). Ao entrar, o cliente testa cada um
@@ -649,11 +783,11 @@ return Sounds
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="7">
+  <Item class="ServerScriptService" referent="8">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Script" referent="8">
+    <Item class="Script" referent="9">
       <Properties>
         <string name="Name">Server</string>
         <token name="RunContext">0</token>
@@ -665,12 +799,14 @@ local MapService = require(script.MapService)
 local EnemyService = require(script.EnemyService)
 local BossService = require(script.BossService)
 local SpinService = require(script.SpinService)
+local ShopService = require(script.ShopService)
 local LeaderstatsService = require(script.LeaderstatsService)
 local LeaderboardService = require(script.LeaderboardService)
 
 DataService.Start()
 PowerService.Start()
 SpinService.Start()
+ShopService.Start()
 LeaderstatsService.Start()
 LeaderboardService.Start()
 MapService.Start()
@@ -681,7 +817,7 @@ BossService.Start()
 print("[PoderesAnime] servidor iniciado")
 ]]></string>
       </Properties>
-      <Item class="ModuleScript" referent="9">
+      <Item class="ModuleScript" referent="10">
         <Properties>
           <string name="Name">Abilities</string>
           <string name="Source"><![CDATA[-- Abilities: um comportamento por "Kind" (definido em src/shared/Powers.luau).
@@ -986,7 +1122,7 @@ return Abilities
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="10">
+      <Item class="ModuleScript" referent="11">
         <Properties>
           <string name="Name">BossService</string>
           <string name="Source"><![CDATA[-- BossService: o chefão da arena.
@@ -1356,7 +1492,7 @@ return BossService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="11">
+      <Item class="ModuleScript" referent="12">
         <Properties>
           <string name="Name">Combat</string>
           <string name="Source"><![CDATA[-- Combat: encontrar alvos, aplicar dano, lentidão/congelamento e dar XP.
@@ -1552,7 +1688,7 @@ return Combat
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="12">
+      <Item class="ModuleScript" referent="13">
         <Properties>
           <string name="Name">DataService</string>
           <string name="Source"><![CDATA[-- DataService: salva/carrega os dados do jogador com DataStore.
@@ -1567,6 +1703,7 @@ local RunService = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Powers = require(Shared:WaitForChild("Powers"))
 local Net = require(Shared:WaitForChild("Net"))
+local Shop = require(Shared:WaitForChild("Shop"))
 
 local DataService = {}
 
@@ -1671,7 +1808,7 @@ function DataService.Load(player: Player)
 	player:SetAttribute("Pity", tonumber(data.Pity) or 0)
 	player:SetAttribute("Kills", tonumber(data.Kills) or 0)
 	player:SetAttribute("BossKills", tonumber(data.BossKills) or 0)
-	player:SetAttribute("Energy", Powers.MaxEnergy)
+	player:SetAttribute("Energy", Powers.GetMaxEnergy(player))
 	loaded[player] = true
 	loadedEvent:Fire()
 end
@@ -1746,6 +1883,7 @@ function DataService.AddXP(player: Player, amount: number)
 	if not loaded[player] or amount <= 0 then
 		return
 	end
+	amount *= Shop.XPMultiplier(player) -- passes VIP e XP em Dobro
 	local level = player:GetAttribute("Level") or 1
 	local xp = (player:GetAttribute("XP") or 0) + amount
 	local levelsGained = 0
@@ -1758,7 +1896,7 @@ function DataService.AddXP(player: Player, amount: number)
 	player:SetAttribute("Level", level)
 
 	if levelsGained > 0 then
-		player:SetAttribute("Energy", Powers.MaxEnergy)
+		player:SetAttribute("Energy", Powers.GetMaxEnergy(player))
 		local spins = levelsGained * Powers.Spin.PerLevel
 		DataService.AddSpins(player, spins)
 		Net.Get("Notify"):FireClient(
@@ -1808,7 +1946,7 @@ return DataService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="13">
+      <Item class="ModuleScript" referent="14">
         <Properties>
           <string name="Name">DummyService</string>
           <string name="Source"><![CDATA[-- DummyService: cria bonecos de treino que renascem depois de derrotados.
@@ -1899,7 +2037,7 @@ return DummyService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="14">
+      <Item class="ModuleScript" referent="15">
         <Properties>
           <string name="Name">EnemyConfig</string>
           <string name="Source"><![CDATA[-- EnemyConfig: TODA a configuração de inimigos e do chefão fica aqui.
@@ -1993,7 +2131,7 @@ return EnemyConfig
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="15">
+      <Item class="ModuleScript" referent="16">
         <Properties>
           <string name="Name">EnemyService</string>
           <string name="Source"><![CDATA[-- EnemyService: inimigos do acampamento. Eles andam, perseguem, atacam e renascem.
@@ -2193,7 +2331,7 @@ return EnemyService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="16">
+      <Item class="ModuleScript" referent="17">
         <Properties>
           <string name="Name">EnemyUtil</string>
           <string name="Source"><![CDATA[-- EnemyUtil: peças em comum entre inimigos e chefão.
@@ -2451,7 +2589,7 @@ return EnemyUtil
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="17">
+      <Item class="ModuleScript" referent="18">
         <Properties>
           <string name="Name">LeaderboardService</string>
           <string name="Source"><![CDATA[-- LeaderboardService: placares no mapa com o TOP 10 de TODOS os servidores
@@ -2796,7 +2934,7 @@ return LeaderboardService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="18">
+      <Item class="ModuleScript" referent="19">
         <Properties>
           <string name="Name">LeaderstatsService</string>
           <string name="Source"><![CDATA[-- LeaderstatsService: colunas na lista de jogadores (Nível, Abates, Chefes, Poder)
@@ -2852,8 +2990,9 @@ local function updateTag(player: Player, billboard: BillboardGui)
 	local top = billboard:FindFirstChild("Topo") :: TextLabel
 	local bottom = billboard:FindFirstChild("Base") :: TextLabel
 	local crown = if player:GetAttribute("Crown") then "👑 " else ""
-	top.Text = ("%sNv. %d"):format(crown, player:GetAttribute("Level") or 1)
-	top.TextColor3 = if crown ~= "" then Color3.fromRGB(255, 215, 80) else Color3.new(1, 1, 1)
+	local vip = player:GetAttribute("Pass_VIP") == true
+	top.Text = ("%s%sNv. %d"):format(crown, if vip then "[VIP] " else "", player:GetAttribute("Level") or 1)
+	top.TextColor3 = if crown ~= "" or vip then Color3.fromRGB(255, 215, 80) else Color3.new(1, 1, 1)
 
 	local power = Powers.List[player:GetAttribute("Power") or ""]
 	if power then
@@ -2899,7 +3038,7 @@ local function addTag(player: Player, character: Model)
 	billboard.Parent = head
 
 	local connections = {}
-	for _, attribute in { "Level", "Power", "Crown", "Awakened" } do
+	for _, attribute in { "Level", "Power", "Crown", "Awakened", "Pass_VIP" } do
 		table.insert(
 			connections,
 			player:GetAttributeChangedSignal(attribute):Connect(function()
@@ -2939,7 +3078,7 @@ return LeaderstatsService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="19">
+      <Item class="ModuleScript" referent="20">
         <Properties>
           <string name="Name">MapService</string>
           <string name="Source"><![CDATA[-- MapService: monta as áreas do mapa por código (acampamento, arena do chefe e placas).
@@ -3076,7 +3215,7 @@ return MapService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="20">
+      <Item class="ModuleScript" referent="21">
         <Properties>
           <string name="Name">PowerService</string>
           <string name="Source"><![CDATA[-- PowerService: recebe os pedidos do cliente, VALIDA tudo no servidor
@@ -3090,6 +3229,7 @@ local Net = require(Shared:WaitForChild("Net"))
 local Abilities = require(script.Parent.Abilities)
 local VFX = require(script.Parent.VFX)
 local Poses = require(Shared:WaitForChild("Poses"))
+local Shop = require(Shared:WaitForChild("Shop"))
 
 local PowerService = {}
 
@@ -3228,7 +3368,7 @@ local function onCast(player: Player, key: unknown, target: unknown)
 	end
 	if not ok or result == false then
 		-- Falhou (ex.: nenhum alvo no alcance): devolve energia e cooldown
-		player:SetAttribute("Energy", math.min(Powers.MaxEnergy, (player:GetAttribute("Energy") or 0) + ability.Energy))
+		player:SetAttribute("Energy", math.min(Powers.GetMaxEnergy(player), (player:GetAttribute("Energy") or 0) + ability.Energy))
 		player:SetAttribute(cdAttr, 0)
 		if ok then
 			Notify:FireClient(player, "Nenhum alvo no alcance.", Color3.fromRGB(200, 200, 200))
@@ -3280,7 +3420,7 @@ local function onAwaken(player: Player)
 
 	player:SetAttribute("CD_" .. cfg.Key, now() + cfg.Cooldown)
 	player:SetAttribute("Awakened", true)
-	player:SetAttribute("Energy", Powers.MaxEnergy)
+	player:SetAttribute("Energy", Powers.GetMaxEnergy(player))
 	auraCleanup[player] = VFX.AttachAura(character, power.Color, power.Theme)
 	local characterHumanoid = character:FindFirstChildOfClass("Humanoid")
 	if characterHumanoid then
@@ -3314,7 +3454,7 @@ function PowerService.Start()
 		resetCooldowns(player)
 		player.CharacterAdded:Connect(function()
 			endAwakening(player) -- morreu: perde o Despertar
-			player:SetAttribute("Energy", Powers.MaxEnergy)
+			player:SetAttribute("Energy", Powers.GetMaxEnergy(player))
 		end)
 	end
 	Players.PlayerAdded:Connect(setupPlayer)
@@ -3335,12 +3475,12 @@ function PowerService.Start()
 			task.wait(TICK)
 			for _, player in Players:GetPlayers() do
 				local energy = player:GetAttribute("Energy")
-				if energy and energy < Powers.MaxEnergy then
-					local regen = Powers.EnergyRegen * TICK
+				if energy and energy < Powers.GetMaxEnergy(player) then
+					local regen = Powers.EnergyRegen * TICK * Shop.EnergyMultiplier(player)
 					if player:GetAttribute("Awakened") then
 						regen *= Powers.Awakening.RegenMultiplier
 					end
-					player:SetAttribute("Energy", math.min(Powers.MaxEnergy, energy + regen))
+					player:SetAttribute("Energy", math.min(Powers.GetMaxEnergy(player), energy + regen))
 				end
 			end
 		end
@@ -3351,20 +3491,198 @@ return PowerService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="21">
+      <Item class="ModuleScript" referent="22">
+        <Properties>
+          <string name="Name">ShopService</string>
+          <string name="Source"><![CDATA[-- ShopService: loja com Game Passes e pacotes de giros (Developer Products).
+-- * Quem tem um passe ganha o Attribute "Pass_<chave>" (ex.: Pass_VIP); os efeitos
+--   (XP, sorte, energia) leem esses Attributes (ver src/shared/Shop.luau).
+-- * Compras de giros só são confirmadas ao Roblox depois de SALVAR, e cada compra
+--   é registrada para nunca ser entregue duas vezes.
+-- * Itens que mexem com sorte/itens aleatórios ficam escondidos nos países onde o
+--   Roblox proíbe vendê-los (PolicyService).
+local Players = game:GetService("Players")
+local MarketplaceService = game:GetService("MarketplaceService")
+local PolicyService = game:GetService("PolicyService")
+local RunService = game:GetService("RunService")
+
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Powers = require(Shared:WaitForChild("Powers"))
+local Shop = require(Shared:WaitForChild("Shop"))
+local Net = require(Shared:WaitForChild("Net"))
+
+local DataService = require(script.Parent.DataService)
+
+local ShopService = {}
+
+local Notify = Net.Get("Notify")
+local GOLD = Color3.fromRGB(255, 215, 80)
+
+local function passKeyById(passId: number): string?
+	for key, pass in Shop.Passes do
+		if pass.Id ~= 0 and pass.Id == passId then
+			return key
+		end
+	end
+	return nil
+end
+
+local function productById(productId: number)
+	for _, product in Shop.Products do
+		if product.Id ~= 0 and product.Id == productId then
+			return product
+		end
+	end
+	return nil
+end
+
+-- Itens aleatórios pagos são proibidos em alguns países: o Roblox avisa por aqui.
+local function randomItemsRestricted(player: Player): boolean
+	local ok, info = pcall(function()
+		return PolicyService:GetPolicyInfoForPlayerAsync(player)
+	end)
+	if not ok then
+		return true -- na dúvida, não vende
+	end
+	return info.ArePaidRandomItemsRestricted == true
+end
+
+-- Recalcula o que depende dos passes (energia máxima)
+local function applyPassEffects(player: Player)
+	local maxEnergy = math.floor(Powers.MaxEnergy * Shop.EnergyMultiplier(player))
+	player:SetAttribute("MaxEnergy", maxEnergy)
+end
+
+local function grantPass(player: Player, key: string)
+	player:SetAttribute("Pass_" .. key, true)
+	applyPassEffects(player)
+end
+
+local function ownsPass(player: Player, pass): boolean
+	if pass.Id == 0 then
+		return false
+	end
+	for attempt = 1, 3 do
+		local ok, owns = pcall(function()
+			return MarketplaceService:UserOwnsGamePassAsync(player.UserId, pass.Id)
+		end)
+		if ok then
+			return owns
+		end
+		task.wait(attempt)
+	end
+	return false
+end
+
+local function loadPasses(player: Player)
+	local giveAll = Shop.StudioGiveAllPasses and RunService:IsStudio()
+	for key, pass in Shop.Passes do
+		if giveAll or ownsPass(player, pass) then
+			grantPass(player, key)
+		end
+	end
+	applyPassEffects(player)
+end
+
+local function onBuy(player: Player, kind: unknown, key: unknown)
+	if typeof(kind) ~= "string" or typeof(key) ~= "string" then
+		return
+	end
+	local item = if kind == "Pass" then Shop.Passes[key] elseif kind == "Product" then Shop.Products[key] else nil
+	if not item then
+		return
+	end
+	if item.Id == 0 then
+		Notify:FireClient(player, "Este item ainda não tem ID configurado (veja Shared/Shop).", Color3.fromRGB(200, 200, 200))
+		return
+	end
+	if kind == "Pass" and player:GetAttribute("Pass_" .. key) then
+		return -- já tem
+	end
+	if item.RandomItems and randomItemsRestricted(player) then
+		Notify:FireClient(player, "Este item não está disponível na sua região.", Color3.fromRGB(200, 200, 200))
+		return
+	end
+	if kind == "Pass" then
+		MarketplaceService:PromptGamePassPurchase(player, item.Id)
+	else
+		MarketplaceService:PromptProductPurchase(player, item.Id)
+	end
+end
+
+local function processReceipt(info): Enum.ProductPurchaseDecision
+	local product = productById(info.ProductId)
+	if not product then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	local player = Players:GetPlayerByUserId(info.PlayerId)
+	if not player or not DataService.WaitForLoad(player) then
+		return Enum.ProductPurchaseDecision.NotProcessedYet -- o Roblox tenta de novo depois
+	end
+	local purchaseId = tostring(info.PurchaseId)
+	if DataService.HasReceipt(player, purchaseId) then
+		return Enum.ProductPurchaseDecision.PurchaseGranted
+	end
+
+	DataService.AddSpins(player, product.Spins)
+	DataService.AddReceipt(player, purchaseId)
+	if DataService.Enabled and not DataService.Save(player) then
+		-- não salvou: desfaz e deixa o Roblox tentar de novo mais tarde
+		DataService.AddSpins(player, -product.Spins)
+		DataService.RemoveReceipt(player, purchaseId)
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	Notify:FireClient(player, ("Obrigado! +%d giros 🎲"):format(product.Spins), Color3.fromRGB(120, 255, 140))
+	return Enum.ProductPurchaseDecision.PurchaseGranted
+end
+
+function ShopService.Start()
+	Net.Get("Buy").OnServerEvent:Connect(onBuy)
+	MarketplaceService.ProcessReceipt = processReceipt
+
+	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, purchased)
+		if not purchased then
+			return
+		end
+		local key = passKeyById(passId)
+		if key then
+			grantPass(player, key)
+			local pass = Shop.Passes[key]
+			Notify:FireClient(player, ("%s Você comprou %s! Obrigado!"):format(pass.Icon, pass.Name), GOLD)
+			if key == "VIP" then
+				Notify:FireAllClients(("⭐ %s agora é VIP!"):format(player.DisplayName), GOLD)
+			end
+		end
+	end)
+
+	local function setup(player: Player)
+		if DataService.WaitForLoad(player) then
+			loadPasses(player)
+		end
+	end
+	Players.PlayerAdded:Connect(setup)
+	for _, player in Players:GetPlayers() do
+		task.spawn(setup, player)
+	end
+end
+
+return ShopService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="23">
         <Properties>
           <string name="Name">SpinService</string>
           <string name="Source"><![CDATA[-- SpinService: a roleta de poderes.
 -- Sorteia uma raridade (chances em Powers.Rarities), depois um poder dessa raridade.
 -- Garantia ("pity"): se você não tirar Lendário, o giro número Powers.Spin.PityLimit é Lendário.
--- Também dá 1 giro grátis a cada X minutos e vende giros por Robux (se configurado).
+-- Também dá 1 giro grátis a cada X minutos. (A venda de giros fica no ShopService.)
 local Players = game:GetService("Players")
-local MarketplaceService = game:GetService("MarketplaceService")
-local PolicyService = game:GetService("PolicyService")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Powers = require(Shared:WaitForChild("Powers"))
 local Net = require(Shared:WaitForChild("Net"))
+local Shop = require(Shared:WaitForChild("Shop"))
 
 local DataService = require(script.Parent.DataService)
 local PowerService = require(script.Parent.PowerService)
@@ -3384,17 +3702,18 @@ local function now(): number
 	return workspace:GetServerTimeNow()
 end
 
-local function rollRarity(pity: number): string
+local function rollRarity(pity: number, luck: number): string
 	if pity + 1 >= cfg.PityLimit then
 		return LEGENDARY
 	end
+	local chances = Powers.GetChances(luck) -- já considera o passe Sorte Lendária
 	local total = 0
 	for _, rarity in Powers.RarityOrder do
-		total += Powers.Rarities[rarity].Chance
+		total += chances[rarity]
 	end
 	local roll = random:NextNumber(0, total)
 	for _, rarity in Powers.RarityOrder do
-		roll -= Powers.Rarities[rarity].Chance
+		roll -= chances[rarity]
 		if roll <= 0 then
 			return rarity
 		end
@@ -3432,7 +3751,7 @@ local function onSpin(player: Player)
 	player:SetAttribute("Spins", spins - 1)
 
 	local pity = player:GetAttribute("Pity") or 0
-	local powerId = rollPower(rollRarity(pity))
+	local powerId = rollPower(rollRarity(pity, Shop.LuckMultiplier(player)))
 	local power = Powers.List[powerId]
 	player:SetAttribute("Pity", if power.Rarity == LEGENDARY then 0 else pity + 1)
 
@@ -3469,61 +3788,8 @@ local function onSpin(player: Player)
 	end)
 end
 
--- Alguns países proíbem vender itens aleatórios por dinheiro: o Roblox avisa por aqui.
-local function paidRandomItemsRestricted(player: Player): boolean
-	local ok, info = pcall(function()
-		return PolicyService:GetPolicyInfoForPlayerAsync(player)
-	end)
-	if not ok then
-		return true -- na dúvida, não vende
-	end
-	return info.ArePaidRandomItemsRestricted == true
-end
-
-local function onBuySpins(player: Player)
-	if cfg.ProductId == 0 then
-		return
-	end
-	if paidRandomItemsRestricted(player) then
-		Notify:FireClient(player, "A compra de giros não está disponível na sua região.", Color3.fromRGB(200, 200, 200))
-		return
-	end
-	MarketplaceService:PromptProductPurchase(player, cfg.ProductId)
-end
-
--- Entrega a compra de giros. Só confirma ao Roblox depois de SALVAR,
--- e guarda o ID da compra para nunca entregar a mesma duas vezes.
-local function processReceipt(info): Enum.ProductPurchaseDecision
-	if info.ProductId ~= cfg.ProductId then
-		return Enum.ProductPurchaseDecision.NotProcessedYet
-	end
-	local player = Players:GetPlayerByUserId(info.PlayerId)
-	if not player or not DataService.WaitForLoad(player) then
-		return Enum.ProductPurchaseDecision.NotProcessedYet -- o Roblox tenta de novo depois
-	end
-	local purchaseId = tostring(info.PurchaseId)
-	if DataService.HasReceipt(player, purchaseId) then
-		return Enum.ProductPurchaseDecision.PurchaseGranted
-	end
-
-	DataService.AddSpins(player, cfg.ProductSpins)
-	DataService.AddReceipt(player, purchaseId)
-	if DataService.Enabled and not DataService.Save(player) then
-		-- não salvou: desfaz e deixa o Roblox tentar de novo mais tarde
-		DataService.AddSpins(player, -cfg.ProductSpins)
-		DataService.RemoveReceipt(player, purchaseId)
-		return Enum.ProductPurchaseDecision.NotProcessedYet
-	end
-	Notify:FireClient(player, ("Obrigado! +%d giros"):format(cfg.ProductSpins), Color3.fromRGB(120, 255, 140))
-	return Enum.ProductPurchaseDecision.PurchaseGranted
-end
-
 function SpinService.Start()
 	Net.Get("Spin").OnServerEvent:Connect(onSpin)
-	Net.Get("BuySpins").OnServerEvent:Connect(onBuySpins)
-	if cfg.ProductId ~= 0 then
-		MarketplaceService.ProcessReceipt = processReceipt
-	end
 
 	Players.PlayerRemoving:Connect(function(player)
 		lastSpin[player] = nil
@@ -3553,7 +3819,7 @@ return SpinService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="22">
+      <Item class="ModuleScript" referent="24">
         <Properties>
           <string name="Name">VFX</string>
           <string name="Source"><![CDATA[-- VFX: efeitos visuais e sonoros.
@@ -3957,15 +4223,15 @@ return VFX
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="23">
+  <Item class="StarterPlayer" referent="25">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="24">
+    <Item class="StarterPlayerScripts" referent="26">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="LocalScript" referent="25">
+      <Item class="LocalScript" referent="27">
         <Properties>
           <string name="Name">Client</string>
           <string name="Source"><![CDATA[-- Cliente: lê o teclado/toque, mira com o mouse e envia os pedidos ao servidor.
@@ -3979,6 +4245,7 @@ local Net = require(Shared:WaitForChild("Net"))
 local Hud = require(script:WaitForChild("Hud"))
 require(script:WaitForChild("Effects")) -- sons e tremor de câmera
 local PowerMenu = require(script:WaitForChild("PowerMenu"))
+local ShopMenu = require(script:WaitForChild("ShopMenu"))
 
 local player = Players.LocalPlayer
 
@@ -4014,7 +4281,7 @@ local function getAimPosition(): Vector3
 end
 
 local function useKey(key: string)
-	if PowerMenu.IsVisible() then
+	if PowerMenu.IsVisible() or ShopMenu.IsVisible() then
 		return
 	end
 	if key == Powers.Awakening.Key then
@@ -4028,6 +4295,20 @@ local function useKey(key: string)
 	Cast:FireServer(key, getAimPosition())
 end
 
+-- Abrir uma tela fecha a outra
+local function togglePowers()
+	PowerMenu.Toggle()
+	if PowerMenu.IsVisible() then
+		ShopMenu.SetVisible(false)
+	end
+end
+ShopMenu.OnOpen(function()
+	PowerMenu.SetVisible(false)
+end)
+PowerMenu.OnShopRequested(function()
+	ShopMenu.SetVisible(true)
+end)
+
 local keyMap: { [Enum.KeyCode]: string } = {}
 for _, key in Powers.Keys do
 	keyMap[(Enum.KeyCode :: any)[key]] = key
@@ -4039,7 +4320,11 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		return -- digitando no chat, etc.
 	end
 	if input.KeyCode == Enum.KeyCode.P then
-		PowerMenu.Toggle()
+		togglePowers()
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.L then
+		ShopMenu.Toggle()
 		return
 	end
 	local key = keyMap[input.KeyCode]
@@ -4049,7 +4334,7 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 end)
 
 Hud.OnSlotClicked(useKey)
-Hud.OnChangePowerClicked(PowerMenu.Toggle)
+Hud.OnChangePowerClicked(togglePowers)
 
 Net.Get("Notify").OnClientEvent:Connect(function(text, color)
 	Hud.Notify(text, color)
@@ -4069,7 +4354,7 @@ task.spawn(function()
 end)
 ]]></string>
         </Properties>
-        <Item class="ModuleScript" referent="26">
+        <Item class="ModuleScript" referent="28">
           <Properties>
             <string name="Name">Effects</string>
             <string name="Source"><![CDATA[-- Effects (cliente): toca os sons e treme a câmera quando o servidor manda.
@@ -4253,7 +4538,7 @@ return Effects
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="27">
+        <Item class="ModuleScript" referent="29">
           <Properties>
             <string name="Name">Hud</string>
             <string name="Source"><![CDATA[-- Hud: interface principal criada por código (barra de energia, nível, habilidades,
@@ -4639,8 +4924,8 @@ end
 RunService.RenderStepped:Connect(function()
 	updateBossBar()
 	local energy = player:GetAttribute("Energy") or 0
-	energyFill.Size = UDim2.fromScale(math.clamp(energy / Powers.MaxEnergy, 0, 1), 1)
-	energyText.Text = ("Energia %d / %d"):format(math.floor(energy), Powers.MaxEnergy)
+	energyFill.Size = UDim2.fromScale(math.clamp(energy / Powers.GetMaxEnergy(player), 0, 1), 1)
+	energyText.Text = ("Energia %d / %d"):format(math.floor(energy), Powers.GetMaxEnergy(player))
 
 	local level = player:GetAttribute("Level") or 1
 	local xp = player:GetAttribute("XP") or 0
@@ -4675,7 +4960,7 @@ return Hud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="28">
+        <Item class="ModuleScript" referent="30">
           <Properties>
             <string name="Name">PoseAnimator</string>
             <string name="Source"><![CDATA[-- PoseAnimator: toca as animações de src/shared/Poses.luau girando as juntas (Motor6D)
@@ -4827,17 +5112,17 @@ return PoseAnimator
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="29">
+        <Item class="ModuleScript" referent="31">
           <Properties>
             <string name="Name">PowerMenu</string>
             <string name="Source"><![CDATA[-- PowerMenu: tela de PODERES com a roleta (girar) e a coleção (equipar).
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
-local PolicyService = game:GetService("PolicyService")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Powers = require(Shared:WaitForChild("Powers"))
+local Shop = require(Shared:WaitForChild("Shop"))
 local Net = require(Shared:WaitForChild("Net"))
 local UI = require(script.Parent:WaitForChild("UI"))
 local Hud = require(script.Parent:WaitForChild("Hud"))
@@ -4857,7 +5142,6 @@ local player = Players.LocalPlayer
 
 local SpinRemote = Net.Get("Spin")
 local SelectPower = Net.Get("SelectPower")
-local BuySpins = Net.Get("BuySpins")
 
 local ROULETTE_TIME = 2.3 -- segundos (o servidor espera 2.5s entre giros)
 
@@ -4876,7 +5160,8 @@ local function chanceText(id: string): string
 			count += 1
 		end
 	end
-	local chance = Powers.Rarities[rarityName].Chance / math.max(1, count)
+	local chances = Powers.GetChances(Shop.LuckMultiplier(player)) -- com o passe de sorte, se tiver
+	local chance = chances[rarityName] / math.max(1, count)
 	return (string.format("%.2f", chance):gsub("%.?0+$", ""):gsub("%.", ","))
 end
 
@@ -5008,7 +5293,7 @@ local pityLabel = infoLine(204)
 local freeLabel = infoLine(226)
 
 -- Chances de cada raridade (o Roblox exige mostrar isso se vender giros)
-make("TextLabel", {
+local oddsTitle: TextLabel = make("TextLabel", {
 	Position = UDim2.fromOffset(14, 254),
 	Size = UDim2.new(1, -28, 0, 20),
 	BackgroundTransparency = 1,
@@ -5020,13 +5305,28 @@ make("TextLabel", {
 	ZIndex = 12,
 	Parent = left,
 })
+local oddsLabels: { [string]: TextLabel } = {}
 for i, rarityName in Powers.RarityOrder do
-	local rarity = Powers.Rarities[rarityName]
 	local label = infoLine(254 + i * 20)
 	label.Font = FONT
-	label.TextColor3 = rarity.Color
-	label.Text = ("  %s — %s%%"):format(rarityName, tostring(rarity.Chance))
+	label.TextColor3 = Powers.Rarities[rarityName].Color
+	oddsLabels[rarityName] = label
 end
+
+local function percent(value: number): string
+	return (string.format("%.1f", value):gsub("%.0$", ""):gsub("%.", ","))
+end
+
+-- Mostra as chances reais deste jogador (o Roblox exige mostrar as chances de itens aleatórios)
+local function refreshOdds()
+	local luck = Shop.LuckMultiplier(player)
+	local chances = Powers.GetChances(luck)
+	for rarityName, label in oddsLabels do
+		label.Text = ("  %s — %s%%"):format(rarityName, percent(chances[rarityName]))
+	end
+	oddsTitle.Text = if luck > 1 then "Chances (🍀 Sorte ativa):" else "Chances:"
+end
+refreshOdds()
 
 local buyButton = make("TextButton", {
 	AnchorPoint = Vector2.new(0, 1),
@@ -5036,21 +5336,10 @@ local buyButton = make("TextButton", {
 	Font = FONT,
 	TextSize = 16,
 	TextColor3 = Color3.new(1, 1, 1),
-	Text = ("Comprar %d giros (Robux)"):format(Powers.Spin.ProductSpins),
-	Visible = false,
+	Text = "🛒 Mais giros e passes na Loja",
 	ZIndex = 12,
 	Parent = left,
 }, { corner(10) })
-
--- Só mostra a compra se houver produto e o país do jogador permitir
-if Powers.Spin.ProductId ~= 0 then
-	task.spawn(function()
-		local ok, info = pcall(function()
-			return PolicyService:GetPolicyInfoForPlayerAsync(player)
-		end)
-		buyButton.Visible = ok and not info.ArePaidRandomItemsRestricted
-	end)
-end
 
 -- Lado direito: coleção ---------------------------------------------------
 
@@ -5127,6 +5416,7 @@ for i, id in Powers.Order do
 		TextColor3 = rarity.Color,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Text = ("%s • %s%%"):format(power.Rarity, chanceText(id)),
+		Name = "Chance",
 		ZIndex = 13,
 		Parent = frame,
 	})
@@ -5342,8 +5632,23 @@ spinButton.Activated:Connect(function()
 	end)
 end)
 
+local onShopRequested: (() -> ())? = nil
 buyButton.Activated:Connect(function()
-	BuySpins:FireServer()
+	Effects.Play("Clique")
+	if onShopRequested then
+		onShopRequested()
+	end
+end)
+
+-- Quando comprar o passe de sorte, atualiza as chances na tela
+player:GetAttributeChangedSignal("Pass_Sorte"):Connect(function()
+	refreshOdds()
+	for id, card in cards do
+		local label = card.Frame:FindFirstChild("Chance") :: TextLabel?
+		if label then
+			label.Text = ("%s • %s%%"):format(Powers.List[id].Rarity, chanceText(id))
+		end
+	end
 end)
 
 closeButton.Activated:Connect(function()
@@ -5376,6 +5681,11 @@ function PowerMenu.IsVisible(): boolean
 	return window.Visible
 end
 
+-- Chamado quando o jogador clica para ir à loja
+function PowerMenu.OnShopRequested(callback: () -> ())
+	onShopRequested = callback
+end
+
 function PowerMenu.Toggle()
 	window.Visible = not window.Visible
 end
@@ -5384,7 +5694,348 @@ return PowerMenu
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="30">
+        <Item class="ModuleScript" referent="32">
+          <Properties>
+            <string name="Name">ShopMenu</string>
+            <string name="Source"><![CDATA[-- ShopMenu: tela da LOJA (Game Passes e pacotes de giros). Abre com L ou com o botão 🛒.
+local Players = game:GetService("Players")
+local MarketplaceService = game:GetService("MarketplaceService")
+local PolicyService = game:GetService("PolicyService")
+local RunService = game:GetService("RunService")
+
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Shop = require(Shared:WaitForChild("Shop"))
+local Net = require(Shared:WaitForChild("Net"))
+local UI = require(script.Parent:WaitForChild("UI"))
+local Hud = require(script.Parent:WaitForChild("Hud"))
+local Effects = require(script.Parent:WaitForChild("Effects"))
+
+local make, corner, stroke = UI.make, UI.corner, UI.stroke
+local FONT = UI.FONT
+local player = Players.LocalPlayer
+local Buy = Net.Get("Buy")
+local IS_STUDIO = RunService:IsStudio()
+
+local ShopMenu = {}
+
+---------------------------------------------------------------------------
+-- Janela
+
+local window = make("Frame", {
+	Name = "Loja",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromOffset(760, 530),
+	BackgroundColor3 = Color3.fromRGB(14, 14, 22),
+	BackgroundTransparency = 0.05,
+	Visible = false,
+	ZIndex = 10,
+	Parent = Hud.Gui,
+}, {
+	corner(16),
+	stroke(Color3.fromRGB(255, 200, 60), 2),
+})
+local uiScale = make("UIScale", { Parent = window })
+
+make("TextLabel", {
+	Position = UDim2.fromOffset(24, 12),
+	Size = UDim2.new(1, -100, 0, 36),
+	BackgroundTransparency = 1,
+	Font = Enum.Font.GothamBlack,
+	TextSize = 28,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextColor3 = Color3.new(1, 1, 1),
+	Text = "🛒 LOJA",
+	ZIndex = 11,
+	Parent = window,
+})
+
+local closeButton = make("TextButton", {
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -14, 0, 12),
+	Size = UDim2.fromOffset(40, 40),
+	BackgroundColor3 = Color3.fromRGB(60, 30, 40),
+	Font = FONT,
+	TextSize = 20,
+	TextColor3 = Color3.new(1, 1, 1),
+	Text = "X",
+	ZIndex = 11,
+	Parent = window,
+}, { corner(10) })
+
+local function sectionTitle(text: string, y: number)
+	make("TextLabel", {
+		Position = UDim2.fromOffset(24, y),
+		Size = UDim2.new(1, -48, 0, 24),
+		BackgroundTransparency = 1,
+		Font = FONT,
+		TextSize = 18,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = Color3.fromRGB(220, 220, 235),
+		Text = text,
+		ZIndex = 11,
+		Parent = window,
+	})
+end
+
+local function row(y: number, height: number): Frame
+	return make("Frame", {
+		Position = UDim2.fromOffset(20, y),
+		Size = UDim2.new(1, -40, 0, height),
+		BackgroundTransparency = 1,
+		ZIndex = 11,
+		Parent = window,
+	}, {
+		make("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			Padding = UDim.new(0, 10),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+end
+
+sectionTitle("GAME PASSES  •  compre uma vez, vale para sempre", 58)
+local passRow = row(88, 220)
+sectionTitle("GIROS DA ROLETA", 322)
+local productRow = row(352, 160)
+
+---------------------------------------------------------------------------
+-- Cards
+
+type Card = { Frame: Frame, Button: TextButton, Price: string? }
+local passCards: { [string]: Card } = {}
+
+local function makeCard(item, order: number, width: number, height: number, parent: Instance, onClick: () -> ()): Card
+	local frame = make("Frame", {
+		LayoutOrder = order,
+		Size = UDim2.fromOffset(width, height),
+		BackgroundColor3 = Color3.fromRGB(28, 28, 40),
+		ZIndex = 12,
+		Parent = parent,
+	}, { corner(12), stroke(item.Color, 2) })
+	make("TextLabel", {
+		Position = UDim2.fromOffset(8, 8),
+		Size = UDim2.new(1, -16, 0, 40),
+		BackgroundTransparency = 1,
+		Font = FONT,
+		TextScaled = true,
+		Text = item.Icon,
+		ZIndex = 13,
+		Parent = frame,
+	})
+	make("TextLabel", {
+		Position = UDim2.fromOffset(8, 50),
+		Size = UDim2.new(1, -16, 0, 24),
+		BackgroundTransparency = 1,
+		Font = Enum.Font.GothamBlack,
+		TextScaled = true,
+		TextColor3 = item.Color,
+		Text = item.Name,
+		ZIndex = 13,
+		Parent = frame,
+	})
+	make("TextLabel", {
+		Position = UDim2.fromOffset(10, 78),
+		Size = UDim2.new(1, -20, 1, -128),
+		BackgroundTransparency = 1,
+		Font = Enum.Font.Gotham,
+		TextSize = 14,
+		TextWrapped = true,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		TextColor3 = Color3.fromRGB(210, 210, 225),
+		Text = item.Description,
+		ZIndex = 13,
+		Parent = frame,
+	})
+	local button = make("TextButton", {
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 8, 1, -8),
+		Size = UDim2.new(1, -16, 0, 38),
+		BackgroundColor3 = Color3.fromRGB(40, 150, 70),
+		Font = FONT,
+		TextSize = 16,
+		TextColor3 = Color3.new(1, 1, 1),
+		Text = "Comprar",
+		ZIndex = 13,
+		Parent = frame,
+	}, { corner(8) })
+	button.Activated:Connect(function()
+		if button.Active then
+			Effects.Play("Clique")
+			onClick()
+		end
+	end)
+	return { Frame = frame, Button = button, Price = nil }
+end
+
+-- Busca o preço no Roblox (em segundo plano)
+local function loadPrice(card: Card, id: number, infoType: Enum.InfoType, onLoaded: () -> ())
+	task.spawn(function()
+		local ok, info = pcall(function()
+			return MarketplaceService:GetProductInfo(id, infoType)
+		end)
+		if ok and info and info.PriceInRobux then
+			card.Price = "R$ " .. tostring(info.PriceInRobux)
+		end
+		onLoaded()
+	end)
+end
+
+local function setUnconfigured(card: Card)
+	-- No Studio mostramos o card para você lembrar de configurar; no jogo publicado ele some
+	card.Frame.Visible = IS_STUDIO
+	card.Button.Active = false
+	card.Button.AutoButtonColor = false
+	card.Button.BackgroundColor3 = Color3.fromRGB(70, 70, 85)
+	card.Button.TextSize = 13
+	card.Button.Text = "ID não configurado"
+end
+
+local function refreshPass(key: string)
+	local card = passCards[key]
+	local pass = Shop.Passes[key]
+	if pass.Id == 0 then
+		setUnconfigured(card)
+		return
+	end
+	if player:GetAttribute("Pass_" .. key) then
+		card.Button.Active = false
+		card.Button.AutoButtonColor = false
+		card.Button.BackgroundColor3 = Color3.fromRGB(60, 60, 80)
+		card.Button.Text = "✔ Comprado"
+	else
+		card.Button.Active = true
+		card.Button.AutoButtonColor = true
+		card.Button.BackgroundColor3 = Color3.fromRGB(40, 150, 70)
+		card.Button.Text = card.Price or "Comprar"
+	end
+end
+
+for i, key in Shop.PassOrder do
+	local pass = Shop.Passes[key]
+	local card = makeCard(pass, i, 170, 220, passRow, function()
+		Buy:FireServer("Pass", key)
+	end)
+	passCards[key] = card
+	player:GetAttributeChangedSignal("Pass_" .. key):Connect(function()
+		refreshPass(key)
+	end)
+	refreshPass(key)
+	if pass.Id ~= 0 then
+		loadPrice(card, pass.Id, Enum.InfoType.GamePass, function()
+			refreshPass(key)
+		end)
+	end
+end
+
+local productCards: { [string]: Card } = {}
+for i, key in Shop.ProductOrder do
+	local product = Shop.Products[key]
+	local card = makeCard(product, i, 345, 160, productRow, function()
+		Buy:FireServer("Product", key)
+	end)
+	productCards[key] = card
+	if product.Id == 0 then
+		setUnconfigured(card)
+	else
+		loadPrice(card, product.Id, Enum.InfoType.Product, function()
+			card.Button.Text = card.Price or "Comprar"
+		end)
+	end
+end
+
+-- Esconde itens de sorte/giros onde o Roblox proíbe vender itens aleatórios
+task.spawn(function()
+	local ok, info = pcall(function()
+		return PolicyService:GetPolicyInfoForPlayerAsync(player)
+	end)
+	local restricted = not ok or info.ArePaidRandomItemsRestricted
+	if not restricted then
+		return
+	end
+	for key, card in passCards do
+		if Shop.Passes[key].RandomItems then
+			card.Frame.Visible = false
+		end
+	end
+	for key, card in productCards do
+		if Shop.Products[key].RandomItems then
+			card.Frame.Visible = false
+		end
+	end
+end)
+
+---------------------------------------------------------------------------
+-- Botão no canto da tela
+
+local openButton = make("TextButton", {
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -16, 0, 64),
+	Size = UDim2.fromOffset(150, 40),
+	BackgroundColor3 = Color3.fromRGB(60, 45, 10),
+	BackgroundTransparency = 0.1,
+	Font = FONT,
+	TextSize = 15,
+	TextColor3 = Color3.fromRGB(255, 215, 80),
+	Text = "🛒 Loja (L)",
+	Parent = Hud.Gui,
+}, { corner(10), stroke(Color3.fromRGB(255, 200, 60)) })
+
+closeButton.Activated:Connect(function()
+	window.Visible = false
+end)
+
+-- Ajusta o tamanho em telas pequenas (celular)
+local function rescale()
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	local viewport = camera.ViewportSize
+	local scale = math.min(1, (viewport.X - 20) / window.Size.X.Offset, (viewport.Y - 20) / window.Size.Y.Offset)
+	uiScale.Scale = math.max(0.3, scale)
+end
+rescale()
+if workspace.CurrentCamera then
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+end
+
+---------------------------------------------------------------------------
+-- API
+
+local onOpen: (() -> ())? = nil
+
+function ShopMenu.SetVisible(visible: boolean)
+	window.Visible = visible
+	if visible and onOpen then
+		onOpen()
+	end
+end
+
+function ShopMenu.IsVisible(): boolean
+	return window.Visible
+end
+
+function ShopMenu.Toggle()
+	ShopMenu.SetVisible(not window.Visible)
+end
+
+-- Chamado quando a loja abre (usado para fechar a tela de Poderes)
+function ShopMenu.OnOpen(callback: () -> ())
+	onOpen = callback
+end
+
+openButton.Activated:Connect(function()
+	Effects.Play("Clique")
+	ShopMenu.Toggle()
+end)
+
+return ShopMenu
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="33">
           <Properties>
             <string name="Name">UI</string>
             <string name="Source"><![CDATA[-- UI: pequenos ajudantes para criar interface por código.
@@ -5425,12 +6076,12 @@ return UI
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="31">
+  <Item class="Workspace" referent="34">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="NeedsPivotMigration">false</bool>
     </Properties>
-    <Item class="Part" referent="32">
+    <Item class="Part" referent="35">
       <Properties>
         <string name="Name">Baseplate</string>
         <bool name="Anchored">true</bool>
@@ -5451,7 +6102,7 @@ return UI
         <token name="TopSurface">0</token>
       </Properties>
     </Item>
-    <Item class="SpawnLocation" referent="33">
+    <Item class="SpawnLocation" referent="36">
       <Properties>
         <string name="Name">SpawnLocation</string>
         <bool name="Anchored">true</bool>

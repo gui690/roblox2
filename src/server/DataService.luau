@@ -10,6 +10,7 @@ local RunService = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Powers = require(Shared:WaitForChild("Powers"))
 local Net = require(Shared:WaitForChild("Net"))
+local Shop = require(Shared:WaitForChild("Shop"))
 
 local DataService = {}
 
@@ -114,7 +115,7 @@ function DataService.Load(player: Player)
 	player:SetAttribute("Pity", tonumber(data.Pity) or 0)
 	player:SetAttribute("Kills", tonumber(data.Kills) or 0)
 	player:SetAttribute("BossKills", tonumber(data.BossKills) or 0)
-	player:SetAttribute("Energy", Powers.MaxEnergy)
+	player:SetAttribute("Energy", Powers.GetMaxEnergy(player))
 	loaded[player] = true
 	loadedEvent:Fire()
 end
@@ -189,6 +190,7 @@ function DataService.AddXP(player: Player, amount: number)
 	if not loaded[player] or amount <= 0 then
 		return
 	end
+	amount *= Shop.XPMultiplier(player) -- passes VIP e XP em Dobro
 	local level = player:GetAttribute("Level") or 1
 	local xp = (player:GetAttribute("XP") or 0) + amount
 	local levelsGained = 0
@@ -201,7 +203,7 @@ function DataService.AddXP(player: Player, amount: number)
 	player:SetAttribute("Level", level)
 
 	if levelsGained > 0 then
-		player:SetAttribute("Energy", Powers.MaxEnergy)
+		player:SetAttribute("Energy", Powers.GetMaxEnergy(player))
 		local spins = levelsGained * Powers.Spin.PerLevel
 		DataService.AddSpins(player, spins)
 		Net.Get("Notify"):FireClient(

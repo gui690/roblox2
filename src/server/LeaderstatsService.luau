@@ -51,8 +51,9 @@ local function updateTag(player: Player, billboard: BillboardGui)
 	local top = billboard:FindFirstChild("Topo") :: TextLabel
 	local bottom = billboard:FindFirstChild("Base") :: TextLabel
 	local crown = if player:GetAttribute("Crown") then "👑 " else ""
-	top.Text = ("%sNv. %d"):format(crown, player:GetAttribute("Level") or 1)
-	top.TextColor3 = if crown ~= "" then Color3.fromRGB(255, 215, 80) else Color3.new(1, 1, 1)
+	local vip = player:GetAttribute("Pass_VIP") == true
+	top.Text = ("%s%sNv. %d"):format(crown, if vip then "[VIP] " else "", player:GetAttribute("Level") or 1)
+	top.TextColor3 = if crown ~= "" or vip then Color3.fromRGB(255, 215, 80) else Color3.new(1, 1, 1)
 
 	local power = Powers.List[player:GetAttribute("Power") or ""]
 	if power then
@@ -98,7 +99,7 @@ local function addTag(player: Player, character: Model)
 	billboard.Parent = head
 
 	local connections = {}
-	for _, attribute in { "Level", "Power", "Crown", "Awakened" } do
+	for _, attribute in { "Level", "Power", "Crown", "Awakened", "Pass_VIP" } do
 		table.insert(
 			connections,
 			player:GetAttributeChangedSignal(attribute):Connect(function()

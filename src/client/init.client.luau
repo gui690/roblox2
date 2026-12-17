@@ -9,6 +9,7 @@ local Net = require(Shared:WaitForChild("Net"))
 local Hud = require(script:WaitForChild("Hud"))
 require(script:WaitForChild("Effects")) -- sons e tremor de câmera
 local PowerMenu = require(script:WaitForChild("PowerMenu"))
+local ShopMenu = require(script:WaitForChild("ShopMenu"))
 
 local player = Players.LocalPlayer
 
@@ -44,7 +45,7 @@ local function getAimPosition(): Vector3
 end
 
 local function useKey(key: string)
-	if PowerMenu.IsVisible() then
+	if PowerMenu.IsVisible() or ShopMenu.IsVisible() then
 		return
 	end
 	if key == Powers.Awakening.Key then
@@ -58,6 +59,20 @@ local function useKey(key: string)
 	Cast:FireServer(key, getAimPosition())
 end
 
+-- Abrir uma tela fecha a outra
+local function togglePowers()
+	PowerMenu.Toggle()
+	if PowerMenu.IsVisible() then
+		ShopMenu.SetVisible(false)
+	end
+end
+ShopMenu.OnOpen(function()
+	PowerMenu.SetVisible(false)
+end)
+PowerMenu.OnShopRequested(function()
+	ShopMenu.SetVisible(true)
+end)
+
 local keyMap: { [Enum.KeyCode]: string } = {}
 for _, key in Powers.Keys do
 	keyMap[(Enum.KeyCode :: any)[key]] = key
@@ -69,7 +84,11 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		return -- digitando no chat, etc.
 	end
 	if input.KeyCode == Enum.KeyCode.P then
-		PowerMenu.Toggle()
+		togglePowers()
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.L then
+		ShopMenu.Toggle()
 		return
 	end
 	local key = keyMap[input.KeyCode]
@@ -79,7 +98,7 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 end)
 
 Hud.OnSlotClicked(useKey)
-Hud.OnChangePowerClicked(PowerMenu.Toggle)
+Hud.OnChangePowerClicked(togglePowers)
 
 Net.Get("Notify").OnClientEvent:Connect(function(text, color)
 	Hud.Notify(text, color)

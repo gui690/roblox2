@@ -1,14 +1,13 @@
 -- SpinService: a roleta de poderes.
 -- Sorteia uma raridade (chances em Powers.Rarities), depois um poder dessa raridade.
 -- Garantia ("pity"): se você não tirar Lendário, o giro número Powers.Spin.PityLimit é Lendário.
--- Também dá 1 giro grátis a cada X minutos e vende giros por Robux (se configurado).
+-- Também dá 1 giro grátis a cada X minutos. (A venda de giros fica no ShopService.)
 local Players = game:GetService("Players")
-local MarketplaceService = game:GetService("MarketplaceService")
-local PolicyService = game:GetService("PolicyService")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Powers = require(Shared:WaitForChild("Powers"))
 local Net = require(Shared:WaitForChild("Net"))
+local Shop = require(Shared:WaitForChild("Shop"))
 
 local DataService = require(script.Parent.DataService)
 local PowerService = require(script.Parent.PowerService)
@@ -28,17 +27,18 @@ local function now(): number
 	return workspace:GetServerTimeNow()
 end
 
-local function rollRarity(pity: number): string
+local function rollRarity(pity: number, luck: number): string
 	if pity + 1 >= cfg.PityLimit then
 		return LEGENDARY
 	end
+	local chances = Powers.GetChances(luck) -- já considera o passe Sorte Lendária
 	local total = 0
 	for _, rarity in Powers.RarityOrder do
-		total += Powers.Rarities[rarity].Chance
+		total += chances[rarity]
 	end
 	local roll = random:NextNumber(0, total)
 	for _, rarity in Powers.RarityOrder do
-		roll -= Powers.Rarities[rarity].Chance
+		roll -= chances[rarity]
 		if roll <= 0 then
 			return rarity
 		end
@@ -76,7 +76,7 @@ local function onSpin(player: Player)
 	player:SetAttribute("Spins", spins - 1)
 
 	local pity = player:GetAttribute("Pity") or 0
-	local powerId = rollPower(rollRarity(pity))
+	local powerId = rollPower(rollRarity(pity, Shop.LuckMultiplier(player)))
 	local power = Powers.List[powerId]
 	player:SetAttribute("Pity", if power.Rarity == LEGENDARY then 0 else pity + 1)
 
@@ -113,61 +113,8 @@ local function onSpin(player: Player)
 	end)
 end
 
--- Alguns países proíbem vender itens aleatórios por dinheiro: o Roblox avisa por aqui.
-local function paidRandomItemsRestricted(player: Player): boolean
-	local ok, info = pcall(function()
-		return PolicyService:GetPolicyInfoForPlayerAsync(player)
-	end)
-	if not ok then
-		return true -- na dúvida, não vende
-	end
-	return info.ArePaidRandomItemsRestricted == true
-end
-
-local function onBuySpins(player: Player)
-	if cfg.ProductId == 0 then
-		return
-	end
-	if paidRandomItemsRestricted(player) then
-		Notify:FireClient(player, "A compra de giros não está disponível na sua região.", Color3.fromRGB(200, 200, 200))
-		return
-	end
-	MarketplaceService:PromptProductPurchase(player, cfg.ProductId)
-end
-
--- Entrega a compra de giros. Só confirma ao Roblox depois de SALVAR,
--- e guarda o ID da compra para nunca entregar a mesma duas vezes.
-local function processReceipt(info): Enum.ProductPurchaseDecision
-	if info.ProductId ~= cfg.ProductId then
-		return Enum.ProductPurchaseDecision.NotProcessedYet
-	end
-	local player = Players:GetPlayerByUserId(info.PlayerId)
-	if not player or not DataService.WaitForLoad(player) then
-		return Enum.ProductPurchaseDecision.NotProcessedYet -- o Roblox tenta de novo depois
-	end
-	local purchaseId = tostring(info.PurchaseId)
-	if DataService.HasReceipt(player, purchaseId) then
-		return Enum.ProductPurchaseDecision.PurchaseGranted
-	end
-
-	DataService.AddSpins(player, cfg.ProductSpins)
-	DataService.AddReceipt(player, purchaseId)
-	if DataService.Enabled and not DataService.Save(player) then
-		-- não salvou: desfaz e deixa o Roblox tentar de novo mais tarde
-		DataService.AddSpins(player, -cfg.ProductSpins)
-		DataService.RemoveReceipt(player, purchaseId)
-		return Enum.ProductPurchaseDecision.NotProcessedYet
-	end
-	Notify:FireClient(player, ("Obrigado! +%d giros"):format(cfg.ProductSpins), Color3.fromRGB(120, 255, 140))
-	return Enum.ProductPurchaseDecision.PurchaseGranted
-end
-
 function SpinService.Start()
 	Net.Get("Spin").OnServerEvent:Connect(onSpin)
-	Net.Get("BuySpins").OnServerEvent:Connect(onBuySpins)
-	if cfg.ProductId ~= 0 then
-		MarketplaceService.ProcessReceipt = processReceipt
-	end
 
 	Players.PlayerRemoving:Connect(function(player)
 		lastSpin[player] = nil
