@@ -98,6 +98,9 @@ local function spawnBoss()
 	VFX.Trail(root, "Fogo", cfg.Color, 15) -- aura de fogo constante
 	VFX.Sound("Rugido", root.Position)
 	VFX.Shake(root.Position, 1, cfg.ArenaRadius * 2)
+	task.delay(0.5, function()
+		VFX.Animate(model, "Despertar", 0.7) -- entra se exibindo
+	end)
 
 	local contributors: { [Player]: number } = {}
 	local enraged = false
@@ -123,7 +126,8 @@ local function spawnBoss()
 		humanoid:MoveTo(root.Position)
 		local ground = EnemyUtil.Ground(root.Position)
 		VFX.Ring(ground + Vector3.new(0, 0.2, 0), cfg.Color, a.Radius * 2, a.Windup)
-		rig.PlayAttack()
+		-- animação lenta: o golpe da pose coincide com o fim do aviso
+		VFX.Animate(model, "Explosao", 0.18 / a.Windup)
 		task.wait(a.Windup)
 		if not alive() then
 			return
@@ -141,7 +145,7 @@ local function spawnBoss()
 		local a = cfg.Meteor
 		local waves = if enraged then a.EnragedWaves else a.Waves
 		humanoid:MoveTo(root.Position)
-		rig.PlayAttack()
+		VFX.Animate(model, "Invocar", 0.5)
 		for _ = 1, waves do
 			local points = {}
 			for _, player in playersInArena() do
@@ -207,7 +211,7 @@ local function spawnBoss()
 			return
 		end
 
-		rig.PlayAttack()
+		VFX.Animate(model, "Investida", 0.6)
 		VFX.Sound("Avanco", start, 0.5)
 		VFX.Sound("Rugido", start, 0.8)
 		local steps = 10
@@ -238,6 +242,7 @@ local function spawnBoss()
 	local function summon()
 		local a = cfg.Summon
 		announce(cfg.Name .. " chamou reforços!")
+		VFX.Animate(model, "Despertar", 0.8)
 		VFX.Burst(root.Position, cfg.Color, 30, 0.6)
 		VFX.Sound("Sombra", root.Position, 0.5)
 		for i = 1, a.Count do
@@ -253,6 +258,7 @@ local function spawnBoss()
 		state:SetAttribute("Enraged", true)
 		Combat.SetBaseSpeed(humanoid, cfg.EnragedWalkSpeed)
 		highlight.FillTransparency = 0.5
+		VFX.Animate(model, "Despertar", 0.6)
 		VFX.Burst(root.Position, cfg.Color, 40, 0.8)
 		VFX.Emit(root.Position, "Fogo", 120, cfg.Color)
 		VFX.Trail(root, "Fogo", Color3.fromRGB(255, 140, 30), 40) -- aura mais forte

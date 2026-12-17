@@ -10,6 +10,7 @@ local Debris = game:GetService("Debris")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Sounds = require(Shared:WaitForChild("Sounds"))
 local Net = require(Shared:WaitForChild("Net"))
+local PoseAnimator = require(script.Parent:WaitForChild("PoseAnimator"))
 
 local player = Players.LocalPlayer
 
@@ -148,6 +149,11 @@ end)
 Net.Get("Effect").OnClientEvent:Connect(function(kind, a, b, c)
 	if kind == "Sound" then
 		Effects.PlayAt(a, b, c)
+	elseif kind == "Anim" then
+		-- "a" pode ser nil se o personagem estiver longe demais e não tiver carregado
+		if typeof(a) == "Instance" and a:IsA("Model") then
+			PoseAnimator.Play(a, b, c)
+		end
 	elseif kind == "Shake" then
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 		if root then

@@ -201,6 +201,11 @@ function VFX.Sound(name: string, position: Vector3, pitch: number?)
 	EffectRemote:FireAllClients("Sound", name, position, pitch)
 end
 
+-- Toca uma animação de src/shared/Poses.luau no personagem (R15), para todos verem
+function VFX.Animate(model: Model, poseName: string, speed: number?)
+	EffectRemote:FireAllClients("Anim", model, poseName, speed)
+end
+
 -- Treme a câmera de quem estiver até "radius" studs (força 0.3 = leve, 1.5 = forte)
 function VFX.Shake(position: Vector3, intensity: number, radius: number)
 	EffectRemote:FireAllClients("Shake", position, intensity, radius)

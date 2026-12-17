@@ -52,7 +52,7 @@ local function rangedAttack(enemy: Enemy, targetRoot: BasePart)
 	local rig, def = enemy.Rig, enemy.Def
 	rig.Humanoid:MoveTo(rig.Root.Position)
 	faceTowards(rig.Root, targetRoot.Position)
-	rig.PlayAttack()
+	VFX.Animate(rig.Model, "Disparo", 0.8)
 	task.wait(0.3)
 	if rig.Humanoid.Health <= 0 or rig.Humanoid:GetAttribute("Frozen") or not targetRoot.Parent then
 		return

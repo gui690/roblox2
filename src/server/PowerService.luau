@@ -8,6 +8,7 @@ local Net = require(Shared:WaitForChild("Net"))
 
 local Abilities = require(script.Parent.Abilities)
 local VFX = require(script.Parent.VFX)
+local Poses = require(Shared:WaitForChild("Poses"))
 
 local PowerService = {}
 
@@ -45,6 +46,40 @@ local function endAwakening(player: Player)
 	auraCleanup[player] = nil
 	if cleanup then
 		cleanup()
+	end
+end
+
+-- Animação própria enviada por você (AnimationId) ou, se não tiver, a pose por código
+local loadedTracks: { [Humanoid]: { [string]: AnimationTrack } } = setmetatable({}, { __mode = "k" }) :: any
+
+local function playAttackAnimation(humanoid: Humanoid, ability: { [string]: any })
+	local animationId = ability.AnimationId
+	if animationId then
+		local animator = humanoid:FindFirstChildOfClass("Animator")
+		if animator then
+			loadedTracks[humanoid] = loadedTracks[humanoid] or {}
+			local track = loadedTracks[humanoid][animationId]
+			if not track then
+				local animation = Instance.new("Animation")
+				animation.AnimationId = animationId
+				local ok, loaded = pcall(function()
+					return animator:LoadAnimation(animation)
+				end)
+				if ok then
+					track = loaded
+					loadedTracks[humanoid][animationId] = loaded
+				end
+			end
+			if track then
+				track.Priority = Enum.AnimationPriority.Action
+				track:Play(0.05)
+				return
+			end
+		end
+	end
+	local pose = ability.Pose or Poses.ByKind[ability.Kind]
+	if pose and humanoid.Parent then
+		VFX.Animate(humanoid.Parent :: Model, pose)
 	end
 end
 
@@ -91,6 +126,8 @@ local function onCast(player: Player, key: unknown, target: unknown)
 
 	player:SetAttribute("Energy", energy - ability.Energy)
 	player:SetAttribute(cdAttr, now() + ability.Cooldown)
+
+	playAttackAnimation(humanoid, ability)
 
 	busy[player] = true
 	local ok, result = pcall(Handler, {
@@ -164,6 +201,10 @@ local function onAwaken(player: Player)
 	player:SetAttribute("Awakened", true)
 	player:SetAttribute("Energy", Powers.MaxEnergy)
 	auraCleanup[player] = VFX.AttachAura(character, power.Color, power.Theme)
+	local characterHumanoid = character:FindFirstChildOfClass("Humanoid")
+	if characterHumanoid then
+		playAttackAnimation(characterHumanoid, { Pose = "Despertar", AnimationId = cfg.AnimationId })
+	end
 	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if root then
 		VFX.Burst(root.Position, power.Color, 24, 0.7)

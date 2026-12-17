@@ -92,6 +92,32 @@ Dica: o Gelo deixa inimigos lentos e congela os normais, mas o chefe só fica um
 Cada habilidade gasta **energia** (regenera sozinha) e tem **tempo de recarga**.
 Causar dano dá XP; cada nível aumenta o dano em 5%.
 
+## Animações de ataque
+
+Cada habilidade tem uma animação feita **por código**: o jogo gira as juntas do personagem
+por quadros-chave, sem precisar enviar nenhum arquivo. O personagem continua andando enquanto ataca.
+
+| Animação | Usada em |
+|---|---|
+| **Disparo** (lança com a mão) | projéteis; arqueiros inimigos |
+| **Explosao** (braços para cima e abre tudo) | ataques em área; pisão do chefe |
+| **Invocar** (aponta para o céu e depois para o alvo) | Raio Celeste, Cometa, Tornado; meteoros do chefe |
+| **Investida** (corpo inclinado) | avanços e teleportes; investida do chefe |
+| **Canalizar** (dois braços para frente) | Corrente Voltaica, Dreno Vital, Colapso Gravitacional |
+| **Corte** (golpe em diagonal) | Passo Sombrio |
+| **Defesa** (braços cruzados) | Muralha Cristalina |
+| **Despertar** (concentra e libera) | Despertar; chefe ao aparecer, ficar furioso e chamar reforços |
+
+> ⚠ As animações precisam de personagens **R15**. Em *Game Settings > Avatar*, escolha **R15**.
+> Com R6 o jogo funciona normalmente, só que sem essas animações.
+
+**Mudar ou criar animações:** edite `src/shared/Poses.luau`. O topo do arquivo explica cada junta
+e ângulo. Para trocar a animação de uma habilidade, use `Pose = "Nome"` nela, em `Powers.luau`.
+
+**Usar animações suas, feitas no Animation Editor do Studio:** envie a animação na **mesma conta ou
+grupo dono do jogo** e coloque `AnimationId = "rbxassetid://NUMERO"` na habilidade (ou em
+`Powers.Awakening`). O Roblox não deixa usar animações enviadas por outras pessoas.
+
 ## Ranking
 
 - **Lista de jogadores (leaderstats):** colunas **Nível**, **Abates**, **Chefes** e **Poder**.
@@ -131,6 +157,7 @@ src/
   shared/            (ReplicatedStorage.Shared — servidor e cliente leem)
     Powers.luau      ← TODA a configuração: poderes, raridades, giros, dano, recarga, energia, níveis
     Sounds.luau      ← lista de sons (troque os IDs aqui)
+    Poses.luau       ← animações de ataque por código (quadros-chave)
     Net.luau         ← RemoteEvents
   server/            (ServerScriptService.Server)
     init.server.luau ← inicia tudo
@@ -150,7 +177,8 @@ src/
     VFX              ← efeitos: formas neon, partículas por tema, explosões, sons, tremor
   client/            (StarterPlayerScripts.Client)
     init.client.luau ← teclado, toque e mira
-    Effects          ← toca os sons e treme a câmera
+    Effects          ← toca os sons, treme a câmera e dispara as animações
+    PoseAnimator     ← motor que toca as poses girando as juntas do personagem
     Hud              ← interface (barras, botões, avisos, barra do chefe)
     PowerMenu        ← tela de Poderes: roleta e coleção
     UI               ← ajudantes para criar interface
@@ -167,6 +195,5 @@ Ele entra na roleta sozinho. Use qualquer `Kind` que já existe
 Para um comportamento totalmente novo, crie uma função com esse nome em `src/server/Abilities.luau`.
 
 ## Ideias para os próximos passos
-- Animações de ataque próprias para cada poder
 - Mapa com arena PvP e zona segura
 - Loja com Game Pass

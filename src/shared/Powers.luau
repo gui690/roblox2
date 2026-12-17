@@ -9,6 +9,11 @@
 --   Chain       -> raio que pula de inimigo em inimigo
 --   ShadowStep  -> aparece atrás do inimigo mais próximo do mouse
 --   Shield      -> reduz o dano recebido por alguns segundos
+--
+-- ANIMAÇÕES: cada Kind já tem uma animação padrão (src/shared/Poses.luau).
+--   Pose = "Canalizar"                -> troca por outra animação de Poses.luau
+--   AnimationId = "rbxassetid://123"  -> usa uma animação SUA, feita no Animation Editor
+--                                        e enviada na mesma conta/grupo dono do jogo
 
 local Powers = {}
 
@@ -25,6 +30,7 @@ Powers.Awakening = {
 	Cooldown = 60,
 	DamageMultiplier = 1.5,
 	RegenMultiplier = 2,
+	AnimationId = nil, -- opcional: sua animação de Despertar ("rbxassetid://...")
 }
 
 -- Ordem em que os poderes aparecem na coleção
@@ -213,6 +219,7 @@ Powers.List = {
 				Damage = 24,
 				Radius = 14,
 				Lifesteal = 0.6, -- cura 60% do dano causado
+				Pose = "Canalizar",
 			},
 		},
 	},
@@ -239,6 +246,7 @@ Powers.List = {
 			X = {
 				Name = "Tornado",
 				Kind = "AreaBurst",
+				Pose = "Invocar",
 				AtTarget = true, -- acontece no ponto do mouse
 				Range = 70,
 				Cooldown = 7,
@@ -290,6 +298,7 @@ Powers.List = {
 			C = {
 				Name = "Colapso Gravitacional",
 				Kind = "AreaBurst",
+				Pose = "Canalizar",
 				AtTarget = true,
 				Range = 80,
 				Cooldown = 10,
