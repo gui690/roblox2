@@ -248,6 +248,11 @@ Poses.ByKind = {
 	Chain = "Canalizar",
 	ShadowStep = "Corte",
 	Shield = "Defesa",
+	Fissure = "Explosao",
+	Wave = "Disparo",
+	Heal = "Canalizar",
+	Zone = "Invocar",
+	Slash = "Corte",
 }
 
 return Poses
@@ -268,6 +273,17 @@ return Poses
 --   Chain       -> raio que pula de inimigo em inimigo
 --   ShadowStep  -> aparece atrás do inimigo mais próximo do mouse
 --   Shield      -> reduz o dano recebido por alguns segundos
+--   Fissure     -> linha de espinhos que sobem do chão na direção do mouse
+--   Wave        -> parede (onda) que avança e acerta tudo no caminho
+--   Heal        -> cura você (e jogadores perto, se tiver Radius) ao longo do tempo
+--   Zone        -> área que fica no chão causando dano várias vezes (Pull = puxa)
+--   Slash       -> corte em cone na frente (Hits = vários cortes, Angle = 360 em volta)
+--
+-- EFEITOS EXTRAS (funcionam em qualquer Kind que causa dano):
+--   Slow = 0.5, SlowDuration = 2         -> deixa lento (0 = congela)
+--   Poison = { DPS = 6, Duration = 4 }   -> veneno: dano por segundo
+--   Knockback = 50                       -> empurra NPCs (jogadores e chefes não)
+--   Lifesteal = 0.3                      -> cura 30% do dano causado
 --
 -- ANIMAÇÕES: cada Kind já tem uma animação padrão (src/shared/Poses.luau).
 --   Pose = "Canalizar"                -> troca por outra animação de Poses.luau
@@ -293,7 +309,12 @@ Powers.Awakening = {
 }
 
 -- Ordem em que os poderes aparecem na coleção
-Powers.Order = { "Chama", "Gelo", "Raio", "Vendaval", "Sombra", "Estelar" }
+Powers.Order = {
+	"Chama", "Gelo", "Terra", "Mare", -- Comum
+	"Raio", "Vendaval", "Toxina", "Floresta", -- Raro
+	"Sombra", "Carmesim", -- Épico
+	"Estelar", "Vazio", -- Lendário
+}
 
 -- RARIDADES: Chance em % (a soma deve dar 100).
 -- DuplicateXP = XP ganho ao tirar um poder que você já tem.
@@ -593,6 +614,272 @@ Powers.List = {
 				Radius = 16,
 				Slow = 0.15,
 				SlowDuration = 3,
+			},
+		},
+	},
+
+	Terra = {
+		Rarity = "Comum",
+		Theme = "Terra",
+		Name = "Punho da Montanha",
+		Description = "Força bruta: empurra e resiste a tudo.",
+		Color = Color3.fromRGB(190, 140, 90),
+		Abilities = {
+			Z = {
+				Name = "Pedregulho",
+				Kind = "Projectile",
+				Cooldown = 1.8,
+				Energy = 12,
+				Damage = 20,
+				Range = 100,
+				Speed = 85,
+				Size = 3.2,
+				HitRadius = 3.5,
+				ExplosionRadius = 6,
+				Knockback = 40, -- empurra NPCs para longe
+			},
+			X = {
+				Name = "Fenda Sísmica",
+				Kind = "Fissure",
+				Cooldown = 7,
+				Energy = 30,
+				Damage = 26,
+				Length = 45, -- comprimento da linha de espinhos
+				Width = 6,
+				Slow = 0.6,
+				SlowDuration = 1.5,
+			},
+			C = {
+				Name = "Pele de Granito",
+				Kind = "Shield",
+				Cooldown = 12,
+				Energy = 25,
+				Reduction = 0.5,
+				Duration = 7,
+			},
+		},
+	},
+
+	Mare = {
+		Rarity = "Comum",
+		Theme = "Agua",
+		Name = "Maré Viva",
+		Description = "Água: ataques rápidos e cura para o time.",
+		Color = Color3.fromRGB(60, 160, 255),
+		Abilities = {
+			Z = {
+				Name = "Bala d'Água",
+				Kind = "Projectile",
+				Cooldown = 1,
+				Energy = 8,
+				Damage = 11,
+				Range = 120,
+				Speed = 160,
+				Size = 1.4,
+				HitRadius = 2.5,
+				ExplosionRadius = 3.5,
+			},
+			X = {
+				Name = "Onda Gigante",
+				Kind = "Wave",
+				Cooldown = 7,
+				Energy = 30,
+				Damage = 24,
+				Width = 16,
+				Height = 8,
+				Speed = 55,
+				Range = 60,
+				Knockback = 60,
+			},
+			C = {
+				Name = "Fonte Restauradora",
+				Kind = "Heal",
+				Cooldown = 14,
+				Energy = 30,
+				HealPercent = 0.35, -- cura 35% da vida máxima
+				Duration = 3,
+				Radius = 15, -- também cura jogadores perto
+			},
+		},
+	},
+
+	Toxina = {
+		Rarity = "Raro",
+		Theme = "Veneno",
+		Name = "Veneno Rastejante",
+		Description = "Envenena: o dano continua depois do golpe.",
+		Color = Color3.fromRGB(140, 230, 60),
+		Abilities = {
+			Z = {
+				Name = "Dardo Tóxico",
+				Kind = "Projectile",
+				Cooldown = 1.3,
+				Energy = 10,
+				Damage = 10,
+				Range = 120,
+				Speed = 150,
+				Size = 1.2,
+				HitRadius = 2.5,
+				ExplosionRadius = 3,
+				Poison = { DPS = 6, Duration = 4 }, -- 6 de dano por segundo, por 4s
+			},
+			X = {
+				Name = "Nuvem Ácida",
+				Kind = "Zone",
+				Pose = "Invocar",
+				Range = 70,
+				Cooldown = 9,
+				Energy = 35,
+				Radius = 13,
+				Duration = 4,
+				Interval = 0.5,
+				TickDamage = 6,
+				Slow = 0.6,
+				SlowDuration = 0.6,
+			},
+			C = {
+				Name = "Rastro Venenoso",
+				Kind = "Dash",
+				Cooldown = 5,
+				Energy = 18,
+				Damage = 12,
+				Distance = 40,
+				HitRadius = 5,
+				Poison = { DPS = 8, Duration = 3 },
+			},
+		},
+	},
+
+	Floresta = {
+		Rarity = "Raro",
+		Theme = "Natureza",
+		Name = "Floresta Ancestral",
+		Description = "Prende inimigos com raízes e cura aliados.",
+		Color = Color3.fromRGB(90, 200, 90),
+		Abilities = {
+			Z = {
+				Name = "Semente Explosiva",
+				Kind = "Projectile",
+				Cooldown = 1.5,
+				Energy = 12,
+				Damage = 17,
+				Range = 110,
+				Speed = 100,
+				Size = 2,
+				HitRadius = 3,
+				ExplosionRadius = 7,
+			},
+			X = {
+				Name = "Raízes Presas",
+				Kind = "AreaBurst",
+				Pose = "Invocar",
+				AtTarget = true,
+				Range = 70,
+				Cooldown = 8,
+				Energy = 30,
+				Damage = 22,
+				Radius = 12,
+				Slow = 0.05, -- quase parado (sem bloco de gelo)
+				SlowDuration = 2.5,
+			},
+			C = {
+				Name = "Seiva Vital",
+				Kind = "Heal",
+				Cooldown = 15,
+				Energy = 25,
+				HealPercent = 0.45,
+				Duration = 4,
+				Radius = 15,
+			},
+		},
+	},
+
+	Carmesim = {
+		Rarity = "Épico",
+		Theme = "Sangue",
+		Name = "Lâmina Carmesim",
+		Description = "Espadachim: cortes rápidos que roubam vida.",
+		Color = Color3.fromRGB(220, 30, 60),
+		Abilities = {
+			Z = {
+				Name = "Corte Carmesim",
+				Kind = "Slash",
+				Cooldown = 0.9,
+				Energy = 8,
+				Damage = 22,
+				Range = 14,
+				Angle = 110, -- abertura do corte em graus
+				Lifesteal = 0.15,
+			},
+			X = {
+				Name = "Tempestade de Lâminas",
+				Kind = "Slash",
+				Cooldown = 8,
+				Energy = 35,
+				Damage = 14,
+				Range = 16,
+				Angle = 360, -- em volta
+				Hits = 6,
+				Interval = 0.12,
+				Lifesteal = 0.2,
+			},
+			C = {
+				Name = "Golpe Fantasma",
+				Kind = "ShadowStep",
+				Cooldown = 6,
+				Energy = 25,
+				Damage = 34,
+				Range = 60,
+				Lifesteal = 0.3,
+			},
+		},
+	},
+
+	Vazio = {
+		Rarity = "Lendário",
+		Theme = "Vazio",
+		Name = "Vazio Primordial",
+		Description = "Dobra o espaço: buracos negros e fendas.",
+		Color = Color3.fromRGB(110, 90, 255),
+		Abilities = {
+			Z = {
+				Name = "Lança do Vazio",
+				Kind = "Projectile",
+				Cooldown = 1.6,
+				Energy = 14,
+				Damage = 32,
+				Range = 130,
+				Speed = 130,
+				Size = 2.2,
+				HitRadius = 3,
+				ExplosionRadius = 7,
+			},
+			X = {
+				Name = "Singularidade",
+				Kind = "Zone",
+				Pose = "Invocar",
+				Explode = true, -- explosão final de verdade
+				Range = 80,
+				Cooldown = 10,
+				Energy = 40,
+				Radius = 18,
+				Duration = 3,
+				Interval = 0.3,
+				TickDamage = 7,
+				Pull = 35, -- puxa NPCs para o centro
+				FinalDamage = 45,
+				Slow = 0.5,
+				SlowDuration = 0.4,
+			},
+			C = {
+				Name = "Fenda Dimensional",
+				Kind = "Blink",
+				Explode = true,
+				Cooldown = 5,
+				Energy = 20,
+				Damage = 30,
+				Range = 70,
+				Radius = 10,
 			},
 		},
 	},
@@ -979,6 +1266,7 @@ print("[PoderesAnime] servidor iniciado")
 -- Cada função recebe um contexto (ctx) e retorna false se a habilidade falhou
 -- (assim a energia e o cooldown são devolvidos ao jogador).
 local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
 
 local Combat = require(script.Parent.Combat)
 local VFX = require(script.Parent.VFX)
@@ -1004,6 +1292,12 @@ local THEME_SOUND = {
 	Vento = "Disparo",
 	Sombra = "Sombra",
 	Estrela = "Choque",
+	Terra = "Golpe",
+	Agua = "Avanco",
+	Veneno = "Sombra",
+	Sangue = "Golpe",
+	Natureza = "Avanco",
+	Vazio = "Sombra",
 }
 
 local function themeSound(ctx: Context): string
@@ -1049,13 +1343,69 @@ local function groundBelow(ctx: Context, position: Vector3): Vector3
 	return position
 end
 
-local function hitAll(ctx: Context, targets: { Humanoid }, damage: number): number
+-- VENENO: dano a cada meio segundo. Não acumula: acertar de novo só renova a duração.
+local poisonTokens: { [Humanoid]: {} } = setmetatable({}, { __mode = "k" }) :: any
+local function poison(ctx: Context, humanoid: Humanoid, settings: { DPS: number, Duration: number })
+	local token = {}
+	poisonTokens[humanoid] = token
+	local player, color, theme = ctx.Player, ctx.Color, ctx.Theme
+	task.spawn(function()
+		for _ = 1, math.floor(settings.Duration / 0.5) do
+			task.wait(0.5)
+			local model = humanoid.Parent
+			if poisonTokens[humanoid] ~= token or humanoid.Health <= 0 or not model or not player.Parent then
+				return
+			end
+			-- PvP: o alvo pode ter fugido para a zona segura
+			if not Combat.CanDamage(player, model :: Model) then
+				break
+			end
+			local root = Combat.GetRoot(humanoid)
+			if root then
+				VFX.Emit(root.Position, theme, 5, color)
+			end
+			Combat.Damage(player, humanoid, settings.DPS * 0.5, color)
+		end
+		if poisonTokens[humanoid] == token then
+			poisonTokens[humanoid] = nil
+		end
+	end)
+end
+
+-- EMPURRÃO / PUXÃO: só em NPCs (o jogador controla a física do próprio personagem).
+-- Chefes não se mexem. force negativo puxa na direção de "from".
+local function push(humanoid: Humanoid, from: Vector3, force: number)
+	local model = humanoid.Parent
+	if not model or humanoid:GetAttribute("Boss") or Players:GetPlayerFromCharacter(model) then
+		return
+	end
+	local root = Combat.GetRoot(humanoid)
+	if not root then
+		return
+	end
+	local offset = root.Position - from
+	offset = Vector3.new(offset.X, 0, offset.Z)
+	if offset.Magnitude < 0.5 then
+		return
+	end
+	root.AssemblyLinearVelocity = offset.Unit * force + Vector3.new(0, math.abs(force) * 0.35, 0)
+end
+
+-- Aplica dano e os efeitos extras da habilidade (Slow, Poison, Knockback, Lifesteal).
+-- "origin" é de onde vem o empurrão (padrão: o jogador).
+local function hitAll(ctx: Context, targets: { Humanoid }, damage: number, origin: Vector3?): number
 	local a = ctx.Ability
 	local total = 0
 	for _, humanoid in targets do
 		total += Combat.Damage(ctx.Player, humanoid, damage, ctx.Color)
 		if a.Slow ~= nil then
 			Combat.Slow(humanoid, a.Slow, a.SlowDuration or 2)
+		end
+		if a.Poison then
+			poison(ctx, humanoid, a.Poison)
+		end
+		if a.Knockback then
+			push(humanoid, origin or ctx.Root.Position, a.Knockback)
 		end
 	end
 	if a.Lifesteal and total > 0 then
@@ -1252,7 +1602,7 @@ function Abilities.ShadowStep(ctx: Context)
 	VFX.Emit(behind.Position, ctx.Theme, 30, ctx.Color)
 	VFX.Sound("Golpe", behind.Position)
 	VFX.Shake(behind.Position, 0.4, 25)
-	Combat.Damage(ctx.Player, best, a.Damage, ctx.Color)
+	hitAll(ctx, { best }, a.Damage)
 	return true
 end
 
@@ -1270,6 +1620,195 @@ function Abilities.Shield(ctx: Context)
 			humanoid:SetAttribute("DamageReduction", nil)
 		end
 	end)
+	return true
+end
+
+-- Linha de espinhos que sobem do chão na direção do mouse
+function Abilities.Fissure(ctx: Context)
+	local a = ctx.Ability
+	local direction = flatDirection(ctx)
+	local spacing = a.Spacing or 5
+	local start = ctx.Root.Position
+	local hit: { Humanoid } = {}
+	VFX.Sound(themeSound(ctx), start, 0.8)
+	VFX.Shake(start, 0.5, a.Length * 1.5)
+	for i = 1, math.ceil(a.Length / spacing) do
+		local point = groundBelow(ctx, start + direction * (i * spacing)) - Vector3.new(0, 3, 0)
+		VFX.Spike(point, ctx.Color, a.Width * 0.5, a.Width * 1.3, 0.9)
+		VFX.Emit(point, "Poeira", 5)
+		if i % 3 == 0 then
+			VFX.Emit(point, ctx.Theme, 10, ctx.Color)
+		end
+		local found = Combat.GetTargets(ctx.Player, point + Vector3.new(0, 2, 0), a.Width / 2 + 1, hit)
+		for _, humanoid in found do
+			table.insert(hit, humanoid)
+		end
+		hitAll(ctx, found, a.Damage, point - direction * 3)
+		task.wait(0.035)
+	end
+	return true
+end
+
+-- Parede (onda) que avança na direção do mouse, acertando cada alvo uma vez
+function Abilities.Wave(ctx: Context)
+	local a = ctx.Ability
+	local direction = flatDirection(ctx)
+	local right = direction:Cross(Vector3.yAxis)
+	local position = ctx.Root.Position + direction * 3
+	local wall = VFX.Wall(position, direction, a.Width, a.Height or 6, ctx.Color)
+	VFX.Trail(wall, ctx.Theme, ctx.Color, 60)
+	VFX.Sound(themeSound(ctx), position)
+	local params = rayParams(ctx)
+	local hit: { Humanoid } = {}
+	local traveled = 0
+
+	local connection: RBXScriptConnection
+	connection = RunService.Heartbeat:Connect(function(dt)
+		local step = a.Speed * dt
+		local wallHit = workspace:Raycast(position, direction * step, params)
+		position = if wallHit then wallHit.Position else position + direction * step
+		traveled += step
+		wall.CFrame = CFrame.lookAt(position, position + direction)
+
+		local found: { Humanoid } = {}
+		for _, side in { -1, 0, 1 } do
+			for _, humanoid in Combat.GetTargets(ctx.Player, position + right * side * (a.Width / 3), a.Width / 3 + 1, hit) do
+				table.insert(hit, humanoid)
+				table.insert(found, humanoid)
+			end
+		end
+		if #found > 0 then
+			VFX.Emit(position, ctx.Theme, 15, ctx.Color)
+			hitAll(ctx, found, a.Damage, position - direction * 4)
+		end
+
+		if wallHit or traveled >= a.Range then
+			connection:Disconnect()
+			VFX.Retire(wall)
+			VFX.Emit(position, ctx.Theme, 30, ctx.Color)
+			VFX.Sound(themeSound(ctx), position, 0.8)
+		end
+	end)
+	return true
+end
+
+-- Cura ao longo do tempo: você e (se Radius) os jogadores perto de você
+function Abilities.Heal(ctx: Context)
+	local a = ctx.Ability
+	local ticks = math.max(1, math.floor(a.Duration / 0.5))
+	local sphere = VFX.AttachSphere(ctx.Root, ctx.Color, 8)
+	VFX.Trail(sphere, ctx.Theme, ctx.Color, 20)
+	VFX.Ring(ctx.Root.Position - Vector3.new(0, 2.8, 0), ctx.Color, (a.Radius or 4) * 2, 0.6, true)
+	VFX.Sound("Escudo", ctx.Root.Position, 1.2)
+
+	task.spawn(function()
+		for _ = 1, ticks do
+			if ctx.Humanoid.Health <= 0 or not ctx.Root.Parent then
+				break
+			end
+			local patients = { ctx.Humanoid }
+			if a.Radius then
+				for _, other in Players:GetPlayers() do
+					local character = other.Character
+					local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+					local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+					if
+						humanoid
+						and root
+						and humanoid ~= ctx.Humanoid
+						and humanoid.Health > 0
+						and (root.Position - ctx.Root.Position).Magnitude <= a.Radius
+					then
+						table.insert(patients, humanoid)
+					end
+				end
+			end
+			for _, humanoid in patients do
+				Combat.Heal(humanoid, humanoid.MaxHealth * a.HealPercent / ticks)
+				local root = Combat.GetRoot(humanoid)
+				if root then
+					VFX.Emit(root.Position, ctx.Theme, 6, ctx.Color)
+				end
+			end
+			task.wait(0.5)
+		end
+		sphere:Destroy()
+	end)
+	return true
+end
+
+-- Área que fica no chão causando dano a cada Interval (nuvem, buraco negro...).
+-- Pull = força com que puxa NPCs para o centro.
+function Abilities.Zone(ctx: Context)
+	local a = ctx.Ability
+	local ground = groundBelow(ctx, ctx.Target) - Vector3.new(0, 2.8, 0)
+	local center = ground + Vector3.new(0, 2.5, 0)
+	local interval = a.Interval or 0.5
+	VFX.Ring(ground, ctx.Color, a.Radius * 2, a.Duration)
+	VFX.Burst(center, ctx.Color, a.Radius, 0.4)
+	VFX.Sound(themeSound(ctx), center)
+	local core = if a.Pull then VFX.Ball(center + Vector3.new(0, 3, 0), 4, Color3.new(0, 0, 0)) else nil
+	if core then
+		VFX.Trail(core, ctx.Theme, ctx.Color, 40)
+	end
+
+	task.spawn(function()
+		local elapsed = 0
+		while elapsed < a.Duration and ctx.Player.Parent do
+			VFX.Emit(center + Vector3.new((math.random() - 0.5) * a.Radius, 0, (math.random() - 0.5) * a.Radius), ctx.Theme, 12, ctx.Color)
+			local targets = Combat.GetTargets(ctx.Player, center, a.Radius)
+			if a.Pull then
+				for _, humanoid in targets do
+					push(humanoid, center, -a.Pull)
+				end
+			end
+			hitAll(ctx, targets, a.TickDamage, center)
+			task.wait(interval)
+			elapsed += interval
+		end
+		if core then
+			VFX.Retire(core)
+		end
+		if a.FinalDamage then
+			VFX.Burst(center, ctx.Color, a.Radius * 2, 0.5)
+			impact(ctx, center, a.Radius)
+			hitAll(ctx, Combat.GetTargets(ctx.Player, center, a.Radius), a.FinalDamage, center)
+		end
+	end)
+	return true
+end
+
+-- Corte em cone na frente do jogador. Hits = quantos cortes seguidos; Angle = abertura (360 = em volta)
+function Abilities.Slash(ctx: Context)
+	local a = ctx.Ability
+	local angle = a.Angle or 120
+	local cosHalf = math.cos(math.rad(math.min(angle, 360) / 2))
+	local direction = flatDirection(ctx)
+	for i = 1, a.Hits or 1 do
+		if ctx.Humanoid.Health <= 0 then
+			break
+		end
+		local origin = ctx.Root.Position
+		VFX.Arc(origin, direction, a.Range * 0.8, angle, ctx.Color)
+		VFX.Sound("Golpe", origin, 0.9 + math.random() * 0.3)
+
+		local targets: { Humanoid } = {}
+		for _, humanoid in Combat.GetTargets(ctx.Player, origin, a.Range) do
+			local root = Combat.GetRoot(humanoid)
+			if root then
+				local offset = root.Position - origin
+				offset = Vector3.new(offset.X, 0, offset.Z)
+				if offset.Magnitude < 3 or offset.Unit:Dot(direction) >= cosHalf then
+					table.insert(targets, humanoid)
+					VFX.Emit(root.Position, ctx.Theme, 10, ctx.Color)
+				end
+			end
+		end
+		hitAll(ctx, targets, a.Damage, origin)
+		if i < (a.Hits or 1) then
+			task.wait(a.Interval or 0.12)
+		end
+	end
 	return true
 end
 
@@ -4450,6 +4989,68 @@ local PRESETS: { [string]: Preset } = {
 		Light = 1,
 		Drag = 3,
 	},
+	Terra = {
+		Texture = TEXTURE.Smoke,
+		Colors = { Color3.fromRGB(170, 130, 90), Color3.fromRGB(90, 70, 50) },
+		Size = { 2.5, 5 },
+		Speed = { 8, 18 },
+		Lifetime = { 0.6, 1.2 },
+		Light = 0,
+		Transparency = { 0.3, 1 },
+		Gravity = -10,
+		Drag = 3,
+	},
+	Agua = {
+		Texture = TEXTURE.Spark,
+		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(60, 150, 255) },
+		Size = { 1.4, 0.3 },
+		Speed = { 15, 32 },
+		Lifetime = { 0.5, 1 },
+		Light = 0.4,
+		Gravity = -60, -- gotas caem
+		Drag = 1,
+	},
+	Veneno = {
+		Texture = TEXTURE.Smoke,
+		Colors = { Color3.fromRGB(170, 255, 80), Color3.fromRGB(40, 90, 20) },
+		Size = { 1.5, 4.5 },
+		Speed = { 3, 9 },
+		Lifetime = { 0.8, 1.6 },
+		Light = 0.2,
+		Transparency = { 0.3, 1 },
+		Gravity = 5, -- sobe devagar
+		Drag = 2,
+	},
+	Sangue = {
+		Texture = TEXTURE.Spark,
+		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(200, 20, 40) },
+		Size = { 1.4, 0 },
+		Speed = { 20, 40 },
+		Lifetime = { 0.2, 0.5 },
+		Light = 0.8,
+		Gravity = -30,
+		Drag = 4,
+	},
+	Natureza = {
+		Texture = TEXTURE.Spark,
+		Colors = { Color3.fromRGB(200, 255, 150), Color3.fromRGB(50, 160, 60) },
+		Size = { 1.2, 0.4 },
+		Speed = { 6, 16 },
+		Lifetime = { 0.8, 1.5 },
+		Light = 0.3,
+		Gravity = -8, -- folhas caindo devagar
+		Drag = 2,
+	},
+	Vazio = {
+		Texture = TEXTURE.Smoke,
+		Colors = { Color3.fromRGB(200, 120, 255), Color3.fromRGB(5, 0, 15) },
+		Size = { 3, 0.5 }, -- encolhe: parece ser sugado
+		Speed = { 10, 22 },
+		Lifetime = { 0.5, 1 },
+		Light = 0.5,
+		Transparency = { 0.1, 1 },
+		Drag = 6,
+	},
 	Impacto = {
 		Texture = TEXTURE.Spark,
 		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 255, 255) },
@@ -4668,6 +5269,54 @@ function VFX.Beam(from: Vector3, to: Vector3, color: Color3, width: number, dura
 	p.CFrame = CFrame.lookAt((from + to) / 2, to)
 	p.Parent = folder
 	fadeAndGrow(p, Vector3.new(0.05, 0.05, length), duration)
+end
+
+-- Espinho de pedra que sobe do chão e depois afunda
+function VFX.Spike(position: Vector3, color: Color3, width: number, height: number, duration: number)
+	local p = newPart()
+	p.Material = Enum.Material.Slate
+	p.Color = color
+	p.Size = Vector3.new(width, height, width)
+	local tilt = CFrame.Angles(math.rad(math.random(-18, 18)), math.rad(math.random(0, 360)), math.rad(math.random(-18, 18)))
+	local up = CFrame.new(position + Vector3.new(0, height * 0.3, 0)) * tilt
+	local down = up - Vector3.new(0, height, 0)
+	p.CFrame = down
+	p.Parent = folder
+	TweenService:Create(p, TweenInfo.new(0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { CFrame = up }):Play()
+	task.delay(duration, function()
+		if p.Parent then
+			TweenService:Create(p, TweenInfo.new(0.4), { CFrame = down, Transparency = 1 }):Play()
+		end
+	end)
+	Debris:AddItem(p, duration + 0.5)
+end
+
+-- Parede que o código move (ondas). Use VFX.Retire para tirar.
+function VFX.Wall(position: Vector3, direction: Vector3, width: number, height: number, color: Color3): Part
+	local p = newPart()
+	p.Color = color
+	p.Transparency = 0.35
+	p.Size = Vector3.new(width, height, 2)
+	p.CFrame = CFrame.lookAt(position, position + direction)
+	p.Parent = folder
+	return p
+end
+
+-- Arco de corte na frente do personagem (angleDeg = abertura em graus)
+function VFX.Arc(center: Vector3, direction: Vector3, radius: number, angleDeg: number, color: Color3)
+	local half = math.rad(math.min(angleDeg, 359) / 2)
+	local segments = math.max(4, math.floor(angleDeg / 20))
+	local tilt = (math.random() - 0.5) * 0.8 -- cada corte numa inclinação diferente
+	local previous: Vector3? = nil
+	for i = 0, segments do
+		local t = -half + (2 * half) * i / segments
+		local d = CFrame.fromAxisAngle(Vector3.yAxis, t):VectorToWorldSpace(direction)
+		local point = center + d * radius + Vector3.new(0, t * tilt * radius * 0.4, 0)
+		if previous then
+			VFX.Beam(previous, point, color, 0.8, 0.25)
+		end
+		previous = point
+	end
 end
 
 -- Raio em zigue-zague entre dois pontos

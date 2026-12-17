@@ -169,6 +169,11 @@ Poses.ByKind = {
 	Chain = "Canalizar",
 	ShadowStep = "Corte",
 	Shield = "Defesa",
+	Fissure = "Explosao",
+	Wave = "Disparo",
+	Heal = "Canalizar",
+	Zone = "Invocar",
+	Slash = "Corte",
 }
 
 return Poses

@@ -94,6 +94,68 @@ local PRESETS: { [string]: Preset } = {
 		Light = 1,
 		Drag = 3,
 	},
+	Terra = {
+		Texture = TEXTURE.Smoke,
+		Colors = { Color3.fromRGB(170, 130, 90), Color3.fromRGB(90, 70, 50) },
+		Size = { 2.5, 5 },
+		Speed = { 8, 18 },
+		Lifetime = { 0.6, 1.2 },
+		Light = 0,
+		Transparency = { 0.3, 1 },
+		Gravity = -10,
+		Drag = 3,
+	},
+	Agua = {
+		Texture = TEXTURE.Spark,
+		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(60, 150, 255) },
+		Size = { 1.4, 0.3 },
+		Speed = { 15, 32 },
+		Lifetime = { 0.5, 1 },
+		Light = 0.4,
+		Gravity = -60, -- gotas caem
+		Drag = 1,
+	},
+	Veneno = {
+		Texture = TEXTURE.Smoke,
+		Colors = { Color3.fromRGB(170, 255, 80), Color3.fromRGB(40, 90, 20) },
+		Size = { 1.5, 4.5 },
+		Speed = { 3, 9 },
+		Lifetime = { 0.8, 1.6 },
+		Light = 0.2,
+		Transparency = { 0.3, 1 },
+		Gravity = 5, -- sobe devagar
+		Drag = 2,
+	},
+	Sangue = {
+		Texture = TEXTURE.Spark,
+		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(200, 20, 40) },
+		Size = { 1.4, 0 },
+		Speed = { 20, 40 },
+		Lifetime = { 0.2, 0.5 },
+		Light = 0.8,
+		Gravity = -30,
+		Drag = 4,
+	},
+	Natureza = {
+		Texture = TEXTURE.Spark,
+		Colors = { Color3.fromRGB(200, 255, 150), Color3.fromRGB(50, 160, 60) },
+		Size = { 1.2, 0.4 },
+		Speed = { 6, 16 },
+		Lifetime = { 0.8, 1.5 },
+		Light = 0.3,
+		Gravity = -8, -- folhas caindo devagar
+		Drag = 2,
+	},
+	Vazio = {
+		Texture = TEXTURE.Smoke,
+		Colors = { Color3.fromRGB(200, 120, 255), Color3.fromRGB(5, 0, 15) },
+		Size = { 3, 0.5 }, -- encolhe: parece ser sugado
+		Speed = { 10, 22 },
+		Lifetime = { 0.5, 1 },
+		Light = 0.5,
+		Transparency = { 0.1, 1 },
+		Drag = 6,
+	},
 	Impacto = {
 		Texture = TEXTURE.Spark,
 		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 255, 255) },
@@ -312,6 +374,54 @@ function VFX.Beam(from: Vector3, to: Vector3, color: Color3, width: number, dura
 	p.CFrame = CFrame.lookAt((from + to) / 2, to)
 	p.Parent = folder
 	fadeAndGrow(p, Vector3.new(0.05, 0.05, length), duration)
+end
+
+-- Espinho de pedra que sobe do chão e depois afunda
+function VFX.Spike(position: Vector3, color: Color3, width: number, height: number, duration: number)
+	local p = newPart()
+	p.Material = Enum.Material.Slate
+	p.Color = color
+	p.Size = Vector3.new(width, height, width)
+	local tilt = CFrame.Angles(math.rad(math.random(-18, 18)), math.rad(math.random(0, 360)), math.rad(math.random(-18, 18)))
+	local up = CFrame.new(position + Vector3.new(0, height * 0.3, 0)) * tilt
+	local down = up - Vector3.new(0, height, 0)
+	p.CFrame = down
+	p.Parent = folder
+	TweenService:Create(p, TweenInfo.new(0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { CFrame = up }):Play()
+	task.delay(duration, function()
+		if p.Parent then
+			TweenService:Create(p, TweenInfo.new(0.4), { CFrame = down, Transparency = 1 }):Play()
+		end
+	end)
+	Debris:AddItem(p, duration + 0.5)
+end
+
+-- Parede que o código move (ondas). Use VFX.Retire para tirar.
+function VFX.Wall(position: Vector3, direction: Vector3, width: number, height: number, color: Color3): Part
+	local p = newPart()
+	p.Color = color
+	p.Transparency = 0.35
+	p.Size = Vector3.new(width, height, 2)
+	p.CFrame = CFrame.lookAt(position, position + direction)
+	p.Parent = folder
+	return p
+end
+
+-- Arco de corte na frente do personagem (angleDeg = abertura em graus)
+function VFX.Arc(center: Vector3, direction: Vector3, radius: number, angleDeg: number, color: Color3)
+	local half = math.rad(math.min(angleDeg, 359) / 2)
+	local segments = math.max(4, math.floor(angleDeg / 20))
+	local tilt = (math.random() - 0.5) * 0.8 -- cada corte numa inclinação diferente
+	local previous: Vector3? = nil
+	for i = 0, segments do
+		local t = -half + (2 * half) * i / segments
+		local d = CFrame.fromAxisAngle(Vector3.yAxis, t):VectorToWorldSpace(direction)
+		local point = center + d * radius + Vector3.new(0, t * tilt * radius * 0.4, 0)
+		if previous then
+			VFX.Beam(previous, point, color, 0.8, 0.25)
+		end
+		previous = point
+	end
 end
 
 -- Raio em zigue-zague entre dois pontos

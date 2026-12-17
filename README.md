@@ -40,10 +40,12 @@ Aperte **P** (ou o botão **🎲 Poderes**) e clique em **GIRAR**. Cada giro sor
 
 | Raridade | Chance | Poderes |
 |---|---|---|
-| Comum | 55% | Chama Infernal, Gelo Eterno |
-| Raro | 30% | Tempestade Viva, Vendaval Cortante |
-| Épico | 12% | Sombra Faminta |
-| **Lendário** | **3%** | **Coração Estelar** |
+| Comum | 55% | Chama Infernal, Gelo Eterno, Punho da Montanha, Maré Viva |
+| Raro | 30% | Tempestade Viva, Vendaval Cortante, Veneno Rastejante, Floresta Ancestral |
+| Épico | 12% | Sombra Faminta, Lâmina Carmesim |
+| **Lendário** | **3%** | **Coração Estelar, Vazio Primordial** |
+
+A chance de cada raridade é dividida entre os poderes dela (ex.: cada Lendário tem 1,5%).
 
 - Poder novo entra na sua **coleção**, e você equipa qualquer um que já tenha.
 - Poder repetido vira XP (Comum +40, Raro +80, Épico +160, Lendário +400).
@@ -68,6 +70,15 @@ Todos esses números (chances, giros, garantia) ficam em `src/shared/Powers.luau
 | 🌑 **Sombra Faminta** | Orbe Sombrio (projétil) | Passo Sombrio (aparece atrás do inimigo) | Dreno Vital (área que rouba vida) |
 | 🌪 **Vendaval Cortante** | Lâmina de Vento (projétil rápido) | Tornado (área no mouse, deixa lento) | Rajada (avanço longo) |
 | ⭐ **Coração Estelar** | Cometa (meteoro no mouse) | Supernova (explosão enorme) | Colapso Gravitacional (área no mouse, quase congela) |
+| 🪨 **Punho da Montanha** | Pedregulho (projétil que empurra) | Fenda Sísmica (linha de espinhos de pedra) | Pele de Granito (escudo -50% por 7s) |
+| 🌊 **Maré Viva** | Bala d'Água (rápida e barata) | Onda Gigante (parede de água que empurra) | Fonte Restauradora (cura você e aliados perto) |
+| 🧪 **Veneno Rastejante** | Dardo Tóxico (envenena) | Nuvem Ácida (área que fica no chão) | Rastro Venenoso (avanço que envenena) |
+| 🌿 **Floresta Ancestral** | Semente Explosiva (projétil em área) | Raízes Presas (prende no lugar) | Seiva Vital (cura forte em grupo) |
+| 🗡 **Lâmina Carmesim** | Corte Carmesim (corte rápido, rouba vida) | Tempestade de Lâminas (6 cortes em volta) | Golpe Fantasma (aparece atrás e rouba vida) |
+| 🌌 **Vazio Primordial** | Lança do Vazio (projétil fortíssimo) | Singularidade (buraco negro que puxa e explode) | Fenda Dimensional (teleporte explosivo) |
+
+Efeitos especiais: **veneno** continua causando dano por alguns segundos; **empurrão** e **puxão**
+só movem NPCs (jogadores e o chefe não são arremessados); as **curas** também funcionam em aliados perto.
 
 ## Inimigos e Chefão
 
@@ -207,8 +218,8 @@ Para trocar o horário de virada, mude `ResetHourUTC`.
 ## Sons e partículas
 
 - Cada poder tem um **tema** de partículas (`Theme` em `Powers.luau`): Fogo, Raio, Gelo, Vento,
-  Sombra e Estrela. Os projéteis deixam rastro, os impactos soltam faíscas, e há poeira no chão.
-- Bola de Fogo, Explosão Solar, Cometa, Supernova e os ataques do chefe usam **explosões de verdade**
+  Sombra, Estrela, Terra, Água, Veneno, Sangue, Natureza e Vazio. Os projéteis deixam rastro, os impactos soltam faíscas, e há poeira no chão.
+- Bola de Fogo, Explosão Solar, Cometa, Supernova, Singularidade, Fenda Dimensional e os ataques do chefe usam **explosões de verdade**
   do Roblox, com som e efeito embutidos. Elas não causam dano extra: o dano continua sendo do nosso sistema.
 - **Tremor de câmera** em impactos fortes: Despertar, explosões e todos os ataques do chefe.
 - Sons de interface: tique da roleta, som por raridade e som de subir de nível.
@@ -270,10 +281,13 @@ Assim um exploiter não consegue dar dano infinito.
 Em `src/shared/Powers.luau`, copie um bloco (ex.: `Chama = { ... }`), mude o nome,
 a raridade (`Rarity`), a cor e os números, e adicione o id em `Powers.Order`.
 Ele entra na roleta sozinho. Use qualquer `Kind` que já existe
-(`Projectile`, `AreaBurst`, `Strike`, `Dash`, `Blink`, `Chain`, `ShadowStep`, `Shield`).
+(`Projectile`, `AreaBurst`, `Strike`, `Dash`, `Blink`, `Chain`, `ShadowStep`, `Shield`,
+`Fissure`, `Wave`, `Heal`, `Zone`, `Slash`) e os efeitos extras `Slow`, `Poison`, `Knockback`
+e `Lifesteal` (a lista completa com exemplos fica no topo de `Powers.luau`).
+Para um visual novo, crie um tema de partículas em `PRESETS` no `src/server/VFX.luau`.
 Para um comportamento totalmente novo, crie uma função com esse nome em `src/server/Abilities.luau`.
 
 ## Ideias para os próximos passos
 - Missão diária de arena e modo "Rei da Arena" com recompensa a cada minuto no topo
 - Conquistas permanentes (ex.: "derrote o chefe 10 vezes") com títulos
-- Mais poderes e um segundo chefão
+- Segundo chefão
