@@ -92,6 +92,21 @@ Dica: o Gelo deixa inimigos lentos e congela os normais, mas o chefe só fica um
 Cada habilidade gasta **energia** (regenera sozinha) e tem **tempo de recarga**.
 Causar dano dá XP; cada nível aumenta o dano em 5%.
 
+## Ranking
+
+- **Lista de jogadores (leaderstats):** colunas **Nível**, **Abates**, **Chefes** e **Poder**.
+  - Abates contam inimigos e jogadores derrotados (bonecos de treino não contam).
+  - Chefes conta cada vez que você ajudou a derrotar o chefão.
+- **Placares no mapa** (atrás do spawn): **Top Nível**, **Top Abates** e **Top Chefes**, com o
+  TOP 10 de **todos os servidores**. Eles se atualizam a cada minuto.
+  - As pontuações são enviadas a cada 2 minutos e quando o jogador sai.
+  - No Studio sem acesso à API, os placares mostram só quem está no servidor
+    (o rodapé avisa "Só este servidor").
+- **Etiqueta em cima da cabeça:** nível e poder equipado, na cor do poder. Quem é **#1** em algum
+  placar ganha uma 👑, e durante o Despertar o nome do poder fica entre ★.
+
+Para criar outro placar, copie um item de `BOARDS` em `src/server/LeaderboardService.luau`.
+
 ## Sons e partículas
 
 - Cada poder tem um **tema** de partículas (`Theme` em `Powers.luau`): Fogo, Raio, Gelo, Vento,
@@ -122,7 +137,9 @@ src/
     PowerService     ← valida e executa as habilidades (anti-trapaça)
     Abilities        ← o comportamento de cada tipo de habilidade
     Combat           ← alvos, dano, lentidão/congelamento, XP
-    DataService      ← salva nível, XP, poder, coleção e giros (DataStore)
+    DataService      ← salva nível, XP, poder, coleção, giros e abates (DataStore)
+    LeaderstatsService ← colunas da lista de jogadores e etiqueta em cima da cabeça
+    LeaderboardService ← placares globais TOP 10 no mapa
     SpinService      ← roleta: sorteio, garantia, giro grátis e compra por Robux
     DummyService     ← bonecos de treino
     EnemyConfig      ← TODA a configuração de inimigos e do chefão (vida, dano, XP...)
@@ -152,4 +169,4 @@ Para um comportamento totalmente novo, crie uma função com esse nome em `src/s
 ## Ideias para os próximos passos
 - Animações de ataque próprias para cada poder
 - Mapa com arena PvP e zona segura
-- Loja com Game Pass e ranking (leaderstats)
+- Loja com Game Pass

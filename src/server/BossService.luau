@@ -275,6 +275,7 @@ local function spawnBoss()
 		for player, dealt in contributors do
 			if player.Parent and dealt > 0 then
 				local spins = Powers.Spin.BossReward
+				DataService.AddStat(player, "BossKills", 1)
 				DataService.AddXP(player, cfg.XPReward)
 				DataService.AddSpins(player, spins)
 				Notify:FireClient(

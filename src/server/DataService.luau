@@ -1,6 +1,6 @@
 -- DataService: salva/carrega os dados do jogador com DataStore.
 -- Os valores ficam como Attributes no Player (o cliente lê para mostrar na tela):
---   Level, XP, Power (equipado), Owned ("Chama,Gelo"), Spins, Pity, Energy
+--   Level, XP, Power (equipado), Owned ("Chama,Gelo"), Spins, Pity, Kills, BossKills, Energy
 -- No Studio, ative "Enable Studio Access to API Services" (Game Settings > Security)
 -- para o salvamento funcionar enquanto testa.
 local DataStoreService = game:GetService("DataStoreService")
@@ -112,6 +112,8 @@ function DataService.Load(player: Player)
 	player:SetAttribute("Owned", Powers.SerializeOwned(owned))
 	player:SetAttribute("Spins", spins)
 	player:SetAttribute("Pity", tonumber(data.Pity) or 0)
+	player:SetAttribute("Kills", tonumber(data.Kills) or 0)
+	player:SetAttribute("BossKills", tonumber(data.BossKills) or 0)
 	player:SetAttribute("Energy", Powers.MaxEnergy)
 	loaded[player] = true
 	loadedEvent:Fire()
@@ -129,6 +131,8 @@ function DataService.Save(player: Player): boolean
 		Owned = player:GetAttribute("Owned"),
 		Spins = player:GetAttribute("Spins"),
 		Pity = player:GetAttribute("Pity"),
+		Kills = player:GetAttribute("Kills"),
+		BossKills = player:GetAttribute("BossKills"),
 		Receipts = receipts[player],
 	}
 	local ok = withRetries(function()
@@ -138,6 +142,19 @@ function DataService.Save(player: Player): boolean
 end
 
 -- Compras de Robux já entregues (evita entregar a mesma compra duas vezes)
+-- true se os dados deste jogador podem ser gravados (carregaram direito)
+function DataService.CanSave(player: Player): boolean
+	return store ~= nil and loaded[player] == true and not saveBlocked[player]
+end
+
+-- Soma em um contador salvo (ex.: "Kills", "BossKills")
+function DataService.AddStat(player: Player, stat: string, amount: number)
+	if not loaded[player] then
+		return
+	end
+	player:SetAttribute(stat, (player:GetAttribute(stat) or 0) + amount)
+end
+
 function DataService.HasReceipt(player: Player, purchaseId: string): boolean
 	return table.find(receipts[player] or {}, purchaseId) ~= nil
 end

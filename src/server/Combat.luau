@@ -113,6 +113,11 @@ function Combat.Damage(attacker: Player, humanoid: Humanoid, baseDamage: number,
 		task.spawn(callback, attacker, humanoid, dealt)
 	end
 	if humanoid.Health <= 0 then
+		-- Abates contam inimigos e jogadores (bonecos de treino não contam)
+		local model = humanoid.Parent
+		if humanoid:GetAttribute("Enemy") or (model and Players:GetPlayerFromCharacter(model)) then
+			DataService.AddStat(attacker, "Kills", 1)
+		end
 		-- Inimigos podem definir o XP do abate com o atributo "XPReward"
 		local reward = humanoid:GetAttribute("XPReward") or XP_PER_KILL
 		if reward > 0 then

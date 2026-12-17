@@ -476,10 +476,14 @@ local MapService = require(script.MapService)
 local EnemyService = require(script.EnemyService)
 local BossService = require(script.BossService)
 local SpinService = require(script.SpinService)
+local LeaderstatsService = require(script.LeaderstatsService)
+local LeaderboardService = require(script.LeaderboardService)
 
 DataService.Start()
 PowerService.Start()
 SpinService.Start()
+LeaderstatsService.Start()
+LeaderboardService.Start()
 MapService.Start()
 DummyService.Start()
 EnemyService.Start()
@@ -1073,6 +1077,7 @@ local function spawnBoss()
 		for player, dealt in contributors do
 			if player.Parent and dealt > 0 then
 				local spins = Powers.Spin.BossReward
+				DataService.AddStat(player, "BossKills", 1)
 				DataService.AddXP(player, cfg.XPReward)
 				DataService.AddSpins(player, spins)
 				Notify:FireClient(
@@ -1274,6 +1279,11 @@ function Combat.Damage(attacker: Player, humanoid: Humanoid, baseDamage: number,
 		task.spawn(callback, attacker, humanoid, dealt)
 	end
 	if humanoid.Health <= 0 then
+		-- Abates contam inimigos e jogadores (bonecos de treino não contam)
+		local model = humanoid.Parent
+		if humanoid:GetAttribute("Enemy") or (model and Players:GetPlayerFromCharacter(model)) then
+			DataService.AddStat(attacker, "Kills", 1)
+		end
 		-- Inimigos podem definir o XP do abate com o atributo "XPReward"
 		local reward = humanoid:GetAttribute("XPReward") or XP_PER_KILL
 		if reward > 0 then
@@ -1352,7 +1362,7 @@ return Combat
           <string name="Name">DataService</string>
           <string name="Source"><![CDATA[-- DataService: salva/carrega os dados do jogador com DataStore.
 -- Os valores ficam como Attributes no Player (o cliente lê para mostrar na tela):
---   Level, XP, Power (equipado), Owned ("Chama,Gelo"), Spins, Pity, Energy
+--   Level, XP, Power (equipado), Owned ("Chama,Gelo"), Spins, Pity, Kills, BossKills, Energy
 -- No Studio, ative "Enable Studio Access to API Services" (Game Settings > Security)
 -- para o salvamento funcionar enquanto testa.
 local DataStoreService = game:GetService("DataStoreService")
@@ -1464,6 +1474,8 @@ function DataService.Load(player: Player)
 	player:SetAttribute("Owned", Powers.SerializeOwned(owned))
 	player:SetAttribute("Spins", spins)
 	player:SetAttribute("Pity", tonumber(data.Pity) or 0)
+	player:SetAttribute("Kills", tonumber(data.Kills) or 0)
+	player:SetAttribute("BossKills", tonumber(data.BossKills) or 0)
 	player:SetAttribute("Energy", Powers.MaxEnergy)
 	loaded[player] = true
 	loadedEvent:Fire()
@@ -1481,6 +1493,8 @@ function DataService.Save(player: Player): boolean
 		Owned = player:GetAttribute("Owned"),
 		Spins = player:GetAttribute("Spins"),
 		Pity = player:GetAttribute("Pity"),
+		Kills = player:GetAttribute("Kills"),
+		BossKills = player:GetAttribute("BossKills"),
 		Receipts = receipts[player],
 	}
 	local ok = withRetries(function()
@@ -1490,6 +1504,19 @@ function DataService.Save(player: Player): boolean
 end
 
 -- Compras de Robux já entregues (evita entregar a mesma compra duas vezes)
+-- true se os dados deste jogador podem ser gravados (carregaram direito)
+function DataService.CanSave(player: Player): boolean
+	return store ~= nil and loaded[player] == true and not saveBlocked[player]
+end
+
+-- Soma em um contador salvo (ex.: "Kills", "BossKills")
+function DataService.AddStat(player: Player, stat: string, amount: number)
+	if not loaded[player] then
+		return
+	end
+	player:SetAttribute(stat, (player:GetAttribute(stat) or 0) + amount)
+end
+
 function DataService.HasReceipt(player: Player, purchaseId: string): boolean
 	return table.find(receipts[player] or {}, purchaseId) ~= nil
 end
@@ -2231,6 +2258,494 @@ return EnemyUtil
       </Item>
       <Item class="ModuleScript" referent="16">
         <Properties>
+          <string name="Name">LeaderboardService</string>
+          <string name="Source"><![CDATA[-- LeaderboardService: placares no mapa com o TOP 10 de TODOS os servidores
+-- (OrderedDataStore). Se o DataStore não estiver disponível (ex.: Studio sem acesso
+-- à API), mostra o ranking só de quem está neste servidor.
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+
+local DataService = require(script.Parent.DataService)
+
+local LeaderboardService = {}
+
+local REFRESH_TIME = 60 -- segundos entre atualizações dos placares
+local PUSH_TIME = 120 -- segundos entre envios das pontuações de quem está online
+local TOP = 10
+
+type Board = {
+	Key: string, -- nome do OrderedDataStore
+	Title: string,
+	Color: Color3,
+	-- pontuação gravada (precisa ser número inteiro)
+	Score: (Player) -> number,
+	-- texto mostrado no placar a partir da pontuação
+	Format: (number) -> string,
+}
+
+local BOARDS: { Board } = {
+	{
+		Key = "Ranking_Nivel_v1",
+		Title = "🏆 TOP NÍVEL",
+		Color = Color3.fromRGB(255, 200, 60),
+		-- nível vale mais que XP: Nv.10 com 5 XP fica acima de Nv.9 com 900 XP
+		Score = function(player)
+			local level = player:GetAttribute("Level") or 1
+			local xp = math.clamp(math.floor(player:GetAttribute("XP") or 0), 0, 999999)
+			return level * 1000000 + xp
+		end,
+		Format = function(score)
+			return "Nv. " .. math.floor(score / 1000000)
+		end,
+	},
+	{
+		Key = "Ranking_Abates_v1",
+		Title = "⚔ TOP ABATES",
+		Color = Color3.fromRGB(255, 90, 90),
+		Score = function(player)
+			return math.floor(player:GetAttribute("Kills") or 0)
+		end,
+		Format = function(score)
+			return tostring(score)
+		end,
+	},
+	{
+		Key = "Ranking_Chefes_v1",
+		Title = "👹 TOP CHEFES",
+		Color = Color3.fromRGB(200, 90, 255),
+		Score = function(player)
+			return math.floor(player:GetAttribute("BossKills") or 0)
+		end,
+		Format = function(score)
+			return tostring(score)
+		end,
+	},
+}
+
+local stores: { [string]: OrderedDataStore } = {}
+local available = true
+for _, board in BOARDS do
+	local ok, store = pcall(function()
+		return DataStoreService:GetOrderedDataStore(board.Key)
+	end)
+	if ok then
+		stores[board.Key] = store
+	else
+		available = false
+	end
+end
+
+---------------------------------------------------------------------------
+-- Nomes (com cache, pois a busca é lenta)
+
+local nameCache: { [number]: string } = {}
+local function nameOf(userId: number): string
+	if nameCache[userId] then
+		return nameCache[userId]
+	end
+	local online = Players:GetPlayerByUserId(userId)
+	if online then
+		nameCache[userId] = online.Name
+		return online.Name
+	end
+	local ok, name = pcall(function()
+		return Players:GetNameFromUserIdAsync(userId)
+	end)
+	if ok and name then
+		nameCache[userId] = name
+		return name
+	end
+	return "Jogador " .. userId
+end
+
+---------------------------------------------------------------------------
+-- Placares físicos
+
+type Display = { Rows: { { Name: TextLabel, Value: TextLabel } }, Footer: TextLabel }
+local displays: { [string]: Display } = {}
+
+local RANK_COLORS = {
+	Color3.fromRGB(255, 215, 80), -- ouro
+	Color3.fromRGB(210, 215, 225), -- prata
+	Color3.fromRGB(215, 140, 80), -- bronze
+}
+
+local function buildBoard(board: Board, cframe: CFrame, parent: Instance)
+	local part = Instance.new("Part")
+	part.Name = "Placar_" .. board.Key
+	part.Anchored = true
+	part.Size = Vector3.new(14, 18, 1)
+	part.CFrame = cframe
+	part.Color = Color3.fromRGB(18, 18, 26)
+	part.Material = Enum.Material.SmoothPlastic
+	part.Parent = parent
+
+	local frame = Instance.new("Part")
+	frame.Name = "Moldura"
+	frame.Anchored = true
+	frame.Size = Vector3.new(14.6, 18.6, 0.8)
+	frame.CFrame = cframe * CFrame.new(0, 0, 0.2)
+	frame.Color = board.Color
+	frame.Material = Enum.Material.Neon
+	frame.Parent = parent
+
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 40
+	gui.LightInfluence = 0
+	gui.Parent = part
+
+	local title = Instance.new("TextLabel")
+	title.Size = UDim2.new(1, 0, 0, 90)
+	title.BackgroundColor3 = board.Color
+	title.BackgroundTransparency = 0.2
+	title.Font = Enum.Font.GothamBlack
+	title.TextScaled = true
+	title.TextColor3 = Color3.new(1, 1, 1)
+	title.TextStrokeTransparency = 0.4
+	title.Text = board.Title
+	title.Parent = gui
+
+	local rows = {}
+	local rowHeight = 52
+	for i = 1, TOP do
+		local y = 100 + (i - 1) * rowHeight
+		local rankColor = RANK_COLORS[i] or Color3.fromRGB(180, 180, 195)
+
+		local rank = Instance.new("TextLabel")
+		rank.Position = UDim2.fromOffset(12, y)
+		rank.Size = UDim2.fromOffset(60, rowHeight - 6)
+		rank.BackgroundTransparency = 1
+		rank.Font = Enum.Font.GothamBlack
+		rank.TextScaled = true
+		rank.TextColor3 = rankColor
+		rank.Text = "#" .. i
+		rank.Parent = gui
+
+		local name = Instance.new("TextLabel")
+		name.Position = UDim2.fromOffset(80, y)
+		name.Size = UDim2.new(1, -240, 0, rowHeight - 6)
+		name.BackgroundTransparency = 1
+		name.Font = Enum.Font.GothamBold
+		name.TextScaled = true
+		name.TextXAlignment = Enum.TextXAlignment.Left
+		name.TextColor3 = if i <= 3 then rankColor else Color3.new(1, 1, 1)
+		name.Text = "-"
+		name.Parent = gui
+
+		local value = Instance.new("TextLabel")
+		value.AnchorPoint = Vector2.new(1, 0)
+		value.Position = UDim2.new(1, -14, 0, y)
+		value.Size = UDim2.fromOffset(150, rowHeight - 6)
+		value.BackgroundTransparency = 1
+		value.Font = Enum.Font.GothamBold
+		value.TextScaled = true
+		value.TextXAlignment = Enum.TextXAlignment.Right
+		value.TextColor3 = Color3.fromRGB(220, 220, 235)
+		value.Text = ""
+		value.Parent = gui
+
+		table.insert(rows, { Name = name, Value = value })
+	end
+
+	local footer = Instance.new("TextLabel")
+	footer.AnchorPoint = Vector2.new(0, 1)
+	footer.Position = UDim2.new(0, 0, 1, -6)
+	footer.Size = UDim2.new(1, 0, 0, 34)
+	footer.BackgroundTransparency = 1
+	footer.Font = Enum.Font.Gotham
+	footer.TextScaled = true
+	footer.TextColor3 = Color3.fromRGB(150, 150, 170)
+	footer.Text = "Carregando..."
+	footer.Parent = gui
+
+	displays[board.Key] = { Rows = rows, Footer = footer }
+end
+
+---------------------------------------------------------------------------
+-- Leitura e escrita
+
+type Entry = { UserId: number, Score: number }
+local warned: { [string]: boolean } = {}
+
+local function fetchGlobal(board: Board): { Entry }?
+	local store = stores[board.Key]
+	if not store then
+		return nil
+	end
+	local ok, page = pcall(function()
+		return store:GetSortedAsync(false, TOP):GetCurrentPage()
+	end)
+	if not ok then
+		if not warned[board.Key] then
+			warned[board.Key] = true
+			warn("[Ranking] não foi possível ler " .. board.Key .. " (usando ranking do servidor): " .. tostring(page))
+		end
+		return nil
+	end
+	local list = {}
+	for _, item in page do
+		local userId = tonumber(item.key)
+		if userId then
+			table.insert(list, { UserId = userId, Score = item.value })
+		end
+	end
+	return list
+end
+
+-- Ranking só com quem está online (plano B quando não há DataStore)
+local function fetchServer(board: Board): { Entry }
+	local list = {}
+	for _, player in Players:GetPlayers() do
+		if DataService.IsLoaded(player) then
+			table.insert(list, { UserId = player.UserId, Score = board.Score(player) })
+		end
+	end
+	table.sort(list, function(a, b)
+		return a.Score > b.Score
+	end)
+	while #list > TOP do
+		table.remove(list)
+	end
+	return list
+end
+
+local function pushScores(player: Player)
+	if not available or not DataService.CanSave(player) then
+		return -- não envia dados de quem não carregou direito
+	end
+	for _, board in BOARDS do
+		local store = stores[board.Key]
+		local score = board.Score(player)
+		if store and score > 0 then
+			pcall(function()
+				store:SetAsync(tostring(player.UserId), score)
+			end)
+		end
+	end
+end
+
+local function refresh()
+	local crownHolders: { [number]: boolean } = {}
+	for _, board in BOARDS do
+		local display = displays[board.Key]
+		local entries = fetchGlobal(board)
+		local isGlobal = entries ~= nil
+		if not entries then
+			entries = fetchServer(board)
+		end
+
+		for i, row in display.Rows do
+			local entry = entries[i]
+			if entry then
+				row.Name.Text = nameOf(entry.UserId)
+				row.Value.Text = board.Format(entry.Score)
+			else
+				row.Name.Text = "-"
+				row.Value.Text = ""
+			end
+		end
+		display.Footer.Text = if isGlobal
+			then "Todos os servidores • atualiza a cada minuto"
+			else "Só este servidor (ranking global indisponível)"
+
+		if entries[1] then
+			crownHolders[entries[1].UserId] = true
+		end
+	end
+
+	-- Coroa 👑 na etiqueta de quem é Top 1 em algum placar
+	for _, player in Players:GetPlayers() do
+		player:SetAttribute("Crown", if crownHolders[player.UserId] then true else nil)
+	end
+end
+
+function LeaderboardService.Start()
+	local folder = Instance.new("Folder")
+	folder.Name = "Placares"
+	folder.Parent = workspace
+
+	-- Atrás do spawn, virados para ele
+	local spacing = 18
+	for i, board in BOARDS do
+		local x = (i - (#BOARDS + 1) / 2) * spacing
+		local position = Vector3.new(x, 10, 58)
+		buildBoard(board, CFrame.lookAt(position, position + Vector3.new(0, 0, -1)), folder)
+	end
+
+	Players.PlayerRemoving:Connect(pushScores)
+	game:BindToClose(function()
+		for _, player in Players:GetPlayers() do
+			task.spawn(pushScores, player)
+		end
+	end)
+
+	task.spawn(function()
+		while true do
+			refresh()
+			task.wait(REFRESH_TIME)
+		end
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(PUSH_TIME)
+			for _, player in Players:GetPlayers() do
+				pushScores(player)
+			end
+		end
+	end)
+end
+
+return LeaderboardService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="17">
+        <Properties>
+          <string name="Name">LeaderstatsService</string>
+          <string name="Source"><![CDATA[-- LeaderstatsService: colunas na lista de jogadores (Nível, Abates, Chefes, Poder)
+-- e a etiqueta em cima da cabeça (nível + poder equipado, com coroa para o Top 1).
+-- Tudo segue os Attributes do Player, que o DataService carrega e salva.
+local Players = game:GetService("Players")
+
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Powers = require(Shared:WaitForChild("Powers"))
+
+local DataService = require(script.Parent.DataService)
+
+local LeaderstatsService = {}
+
+-- Coluna da lista de jogadores -> Attribute de onde vem o valor (ordem = ordem na tela)
+local COLUMNS = {
+	{ Name = "Nível", Attribute = "Level" },
+	{ Name = "Abates", Attribute = "Kills" },
+	{ Name = "Chefes", Attribute = "BossKills" },
+}
+
+local function powerName(player: Player): string
+	local power = Powers.List[player:GetAttribute("Power") or ""]
+	return if power then power.Name else "-"
+end
+
+local function setupLeaderstats(player: Player)
+	local folder = Instance.new("Folder")
+	folder.Name = "leaderstats" -- precisa ser exatamente este nome
+	for _, column in COLUMNS do
+		local value = Instance.new("IntValue")
+		value.Name = column.Name
+		value.Value = player:GetAttribute(column.Attribute) or 0
+		value.Parent = folder
+		player:GetAttributeChangedSignal(column.Attribute):Connect(function()
+			value.Value = player:GetAttribute(column.Attribute) or 0
+		end)
+	end
+	local power = Instance.new("StringValue")
+	power.Name = "Poder"
+	power.Value = powerName(player)
+	power.Parent = folder
+	player:GetAttributeChangedSignal("Power"):Connect(function()
+		power.Value = powerName(player)
+	end)
+	folder.Parent = player
+end
+
+---------------------------------------------------------------------------
+-- Etiqueta em cima da cabeça
+
+local function updateTag(player: Player, billboard: BillboardGui)
+	local top = billboard:FindFirstChild("Topo") :: TextLabel
+	local bottom = billboard:FindFirstChild("Base") :: TextLabel
+	local crown = if player:GetAttribute("Crown") then "👑 " else ""
+	top.Text = ("%sNv. %d"):format(crown, player:GetAttribute("Level") or 1)
+	top.TextColor3 = if crown ~= "" then Color3.fromRGB(255, 215, 80) else Color3.new(1, 1, 1)
+
+	local power = Powers.List[player:GetAttribute("Power") or ""]
+	if power then
+		bottom.Text = power.Name
+		bottom.TextColor3 = power.Color
+		bottom.Visible = true
+	else
+		bottom.Visible = false
+	end
+	if player:GetAttribute("Awakened") then
+		bottom.Text = "★ " .. bottom.Text .. " ★"
+	end
+end
+
+local function addTag(player: Player, character: Model)
+	local head = character:WaitForChild("Head", 10)
+	if not head then
+		return
+	end
+	local billboard = Instance.new("BillboardGui")
+	billboard.Name = "Etiqueta"
+	billboard.Size = UDim2.fromOffset(220, 44)
+	billboard.StudsOffset = Vector3.new(0, 3.4, 0)
+	billboard.MaxDistance = 90
+	billboard.Adornee = head :: BasePart
+
+	local function label(name: string, y: number, size: number): TextLabel
+		local l = Instance.new("TextLabel")
+		l.Name = name
+		l.Position = UDim2.fromOffset(0, y)
+		l.Size = UDim2.new(1, 0, 0, size)
+		l.BackgroundTransparency = 1
+		l.Font = Enum.Font.GothamBlack
+		l.TextScaled = true
+		l.TextStrokeTransparency = 0.3
+		l.Parent = billboard
+		return l
+	end
+	label("Topo", 0, 22)
+	label("Base", 22, 20)
+
+	updateTag(player, billboard)
+	billboard.Parent = head
+
+	local connections = {}
+	for _, attribute in { "Level", "Power", "Crown", "Awakened" } do
+		table.insert(
+			connections,
+			player:GetAttributeChangedSignal(attribute):Connect(function()
+				if billboard.Parent then
+					updateTag(player, billboard)
+				end
+			end)
+		)
+	end
+	billboard.Destroying:Connect(function()
+		for _, connection in connections do
+			connection:Disconnect()
+		end
+	end)
+end
+
+function LeaderstatsService.Start()
+	local function setup(player: Player)
+		if not DataService.WaitForLoad(player) then
+			return
+		end
+		setupLeaderstats(player)
+		player.CharacterAdded:Connect(function(character)
+			addTag(player, character)
+		end)
+		if player.Character then
+			task.spawn(addTag, player, player.Character)
+		end
+	end
+	Players.PlayerAdded:Connect(setup)
+	for _, player in Players:GetPlayers() do
+		task.spawn(setup, player)
+	end
+end
+
+return LeaderstatsService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="18">
+        <Properties>
           <string name="Name">MapService</string>
           <string name="Source"><![CDATA[-- MapService: monta as áreas do mapa por código (acampamento, arena do chefe e placas).
 -- Quando quiser um mapa feito à mão no Studio, é só apagar a chamada no init.
@@ -2366,7 +2881,7 @@ return MapService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="17">
+      <Item class="ModuleScript" referent="19">
         <Properties>
           <string name="Name">PowerService</string>
           <string name="Source"><![CDATA[-- PowerService: recebe os pedidos do cliente, VALIDA tudo no servidor
@@ -2600,7 +3115,7 @@ return PowerService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="18">
+      <Item class="ModuleScript" referent="20">
         <Properties>
           <string name="Name">SpinService</string>
           <string name="Source"><![CDATA[-- SpinService: a roleta de poderes.
@@ -2802,7 +3317,7 @@ return SpinService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="19">
+      <Item class="ModuleScript" referent="21">
         <Properties>
           <string name="Name">VFX</string>
           <string name="Source"><![CDATA[-- VFX: efeitos visuais e sonoros.
@@ -3201,15 +3716,15 @@ return VFX
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="20">
+  <Item class="StarterPlayer" referent="22">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="21">
+    <Item class="StarterPlayerScripts" referent="23">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="LocalScript" referent="22">
+      <Item class="LocalScript" referent="24">
         <Properties>
           <string name="Name">Client</string>
           <string name="Source"><![CDATA[-- Cliente: lê o teclado/toque, mira com o mouse e envia os pedidos ao servidor.
@@ -3313,7 +3828,7 @@ task.spawn(function()
 end)
 ]]></string>
         </Properties>
-        <Item class="ModuleScript" referent="23">
+        <Item class="ModuleScript" referent="25">
           <Properties>
             <string name="Name">Effects</string>
             <string name="Source"><![CDATA[-- Effects (cliente): toca os sons e treme a câmera quando o servidor manda.
@@ -3491,7 +4006,7 @@ return Effects
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="24">
+        <Item class="ModuleScript" referent="26">
           <Properties>
             <string name="Name">Hud</string>
             <string name="Source"><![CDATA[-- Hud: interface principal criada por código (barra de energia, nível, habilidades,
@@ -3913,7 +4428,7 @@ return Hud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="25">
+        <Item class="ModuleScript" referent="27">
           <Properties>
             <string name="Name">PowerMenu</string>
             <string name="Source"><![CDATA[-- PowerMenu: tela de PODERES com a roleta (girar) e a coleção (equipar).
@@ -4470,7 +4985,7 @@ return PowerMenu
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="26">
+        <Item class="ModuleScript" referent="28">
           <Properties>
             <string name="Name">UI</string>
             <string name="Source"><![CDATA[-- UI: pequenos ajudantes para criar interface por código.
@@ -4511,12 +5026,12 @@ return UI
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="27">
+  <Item class="Workspace" referent="29">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="NeedsPivotMigration">false</bool>
     </Properties>
-    <Item class="Part" referent="28">
+    <Item class="Part" referent="30">
       <Properties>
         <string name="Name">Baseplate</string>
         <bool name="Anchored">true</bool>
@@ -4537,7 +5052,7 @@ return UI
         <token name="TopSurface">0</token>
       </Properties>
     </Item>
-    <Item class="SpawnLocation" referent="29">
+    <Item class="SpawnLocation" referent="31">
       <Properties>
         <string name="Name">SpawnLocation</string>
         <bool name="Anchored">true</bool>
