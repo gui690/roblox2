@@ -31,6 +31,7 @@ Para gerar o `.rbxlx` de novo depois de mudar o código: `rojo build -o PoderesA
 | **P** | Abrir/fechar a tela de Poderes (roleta e coleção) |
 | **L** | Abrir/fechar a Loja |
 | **M** | Abrir/fechar as Missões diárias |
+| **K** | Abrir/fechar as Conquistas e títulos |
 
 No celular, toque nos botões da barra de baixo (a mira é o centro da tela).
 
@@ -215,6 +216,33 @@ Para mudar as missões, edite **`src/shared/Quests.luau`**: cada missão tem um 
 (`KillEnemy`, `Damage`, `Ability`, `Spin`, `Boss`, `Awaken`), uma meta e a recompensa.
 Para trocar o horário de virada, mude `ResetHourUTC`.
 
+## Conquistas e títulos
+
+Aperte **K** ou o botão **🏅 Conquistas**. São **21 conquistas** em 4 níveis
+(**Bronze**, **Prata**, **Ouro** e **Mítico**), cada uma com barra de progresso:
+
+| Categoria | Exemplos | Títulos |
+|---|---|---|
+| Nível | nível 5, 15, 30 e 50 | Aprendiz, Veterano, Mestre dos Poderes, Lenda Viva |
+| Abates | 50, 300 e 1000 abates | Exterminador, Ceifador |
+| Chefe | derrotar o chefe 1, 10 e 50 vezes | Caçador de Chefes, Pesadelo do Abismo |
+| Arena PvP | 10 e 100 abates, sequência de 5 e 10 | Gladiador, Campeão da Arena, Imparável, Intocável |
+| Coleção | 6 poderes, todos os poderes, 1 Lendário | Colecionador, Mestre Elemental, Escolhido pelas Estrelas |
+| Roleta | girar 50 e 300 vezes | Mestre da Roleta |
+| Missões | completar 10 e 60 missões diárias | Incansável |
+
+- Ao desbloquear, você ganha **XP e giros** na hora. As conquistas de Ouro e Mítico são anunciadas
+  para o servidor inteiro.
+- **Títulos:** clique em **Usar título** e ele aparece em cima da sua cabeça, na cor da conquista
+  (ex.: «Caçador de Chefes»). Dá para trocar ou tirar quando quiser.
+- Quem já jogava antes recebe na hora as conquistas que já tinha cumprido, com as recompensas.
+- Conquistas, título e os contadores novos (giros feitos, missões completas, melhor sequência na
+  arena) ficam salvos.
+
+Para criar uma conquista, copie uma linha de **`src/shared/Achievements.luau`**, mude o nome,
+a meta e a recompensa, e coloque o id em `Achievements.Order`. Para contar algo novo, crie um
+contador em `COUNTERS` (`DataService`) e uma função em `Achievements.Stats`.
+
 ## Sons e partículas
 
 - Cada poder tem um **tema** de partículas (`Theme` em `Powers.luau`): Fogo, Raio, Gelo, Vento,
@@ -240,6 +268,7 @@ src/
     Powers.luau      ← TODA a configuração: poderes, raridades, giros, dano, recarga, energia, níveis
     Shop.luau        ← Game Passes e pacotes de giros (coloque os IDs aqui)
     Quests.luau      ← missões diárias: tipos, metas e recompensas
+    Achievements.luau ← conquistas, metas, recompensas e títulos
     Sounds.luau      ← lista de sons (troque os IDs aqui)
     Zones.luau       ← zona segura, arena PvP e regras de PvP
     Poses.luau       ← animações de ataque por código (quadros-chave)
@@ -249,13 +278,14 @@ src/
     PowerService     ← valida e executa as habilidades (anti-trapaça)
     Abilities        ← o comportamento de cada tipo de habilidade
     Combat           ← alvos, dano, lentidão/congelamento, XP
-    DataService      ← salva nível, XP, poder, coleção, giros, abates, abates na arena e missões (DataStore)
-    LeaderstatsService ← colunas da lista de jogadores e etiqueta em cima da cabeça
+    DataService      ← salva nível, XP, poder, coleção, giros, contadores, missões, conquistas e título (DataStore)
+    LeaderstatsService ← colunas da lista de jogadores e etiqueta em cima da cabeça (com título)
     LeaderboardService ← placares globais TOP 10 no mapa
     SpinService      ← roleta: sorteio, garantia e giro grátis
     ShopService      ← loja: Game Passes, compra de giros e regras do Roblox
     QuestService     ← missões diárias: sorteio do dia, progresso, resgate e sequência
     ZoneService      ← zona segura (cura) e arena PvP (abates, sequências, anúncios)
+    AchievementService ← desbloqueia conquistas, dá recompensas e troca o título
     DummyService     ← bonecos de treino
     EnemyConfig      ← TODA a configuração de inimigos e do chefão (vida, dano, XP...)
     EnemyService     ← inteligência dos inimigos do acampamento
@@ -271,6 +301,7 @@ src/
     PowerMenu        ← tela de Poderes: roleta e coleção
     ShopMenu         ← tela da Loja
     QuestMenu        ← tela das Missões diárias
+    AchievementMenu  ← tela de Conquistas e títulos
     UI               ← ajudantes para criar interface
 ```
 
@@ -289,5 +320,5 @@ Para um comportamento totalmente novo, crie uma função com esse nome em `src/s
 
 ## Ideias para os próximos passos
 - Missão diária de arena e modo "Rei da Arena" com recompensa a cada minuto no topo
-- Conquistas permanentes (ex.: "derrote o chefe 10 vezes") com títulos
+- Títulos com efeito visual (aura colorida) para as conquistas Míticas
 - Segundo chefão

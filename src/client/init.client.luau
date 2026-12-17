@@ -11,6 +11,7 @@ require(script:WaitForChild("Effects")) -- sons e tremor de câmera
 local PowerMenu = require(script:WaitForChild("PowerMenu"))
 local ShopMenu = require(script:WaitForChild("ShopMenu"))
 local QuestMenu = require(script:WaitForChild("QuestMenu"))
+local AchievementMenu = require(script:WaitForChild("AchievementMenu"))
 
 local player = Players.LocalPlayer
 
@@ -46,7 +47,7 @@ local function getAimPosition(): Vector3
 end
 
 local function useKey(key: string)
-	if PowerMenu.IsVisible() or ShopMenu.IsVisible() or QuestMenu.IsVisible() then
+	if PowerMenu.IsVisible() or ShopMenu.IsVisible() or QuestMenu.IsVisible() or AchievementMenu.IsVisible() then
 		return
 	end
 	if key == Powers.Awakening.Key then
@@ -61,20 +62,28 @@ local function useKey(key: string)
 end
 
 -- Abrir uma tela fecha as outras
+local menus = { PowerMenu, ShopMenu, QuestMenu, AchievementMenu }
+local function closeOthers(keep: any)
+	for _, menu in menus do
+		if menu ~= keep then
+			menu.SetVisible(false)
+		end
+	end
+end
 local function togglePowers()
 	PowerMenu.Toggle()
 	if PowerMenu.IsVisible() then
-		ShopMenu.SetVisible(false)
-		QuestMenu.SetVisible(false)
+		closeOthers(PowerMenu)
 	end
 end
 ShopMenu.OnOpen(function()
-	PowerMenu.SetVisible(false)
-	QuestMenu.SetVisible(false)
+	closeOthers(ShopMenu)
 end)
 QuestMenu.OnOpen(function()
-	PowerMenu.SetVisible(false)
-	ShopMenu.SetVisible(false)
+	closeOthers(QuestMenu)
+end)
+AchievementMenu.OnOpen(function()
+	closeOthers(AchievementMenu)
 end)
 PowerMenu.OnShopRequested(function()
 	ShopMenu.SetVisible(true)
@@ -100,6 +109,10 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 	end
 	if input.KeyCode == Enum.KeyCode.M then
 		QuestMenu.Toggle()
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.K then
+		AchievementMenu.Toggle()
 		return
 	end
 	local key = keyMap[input.KeyCode]

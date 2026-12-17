@@ -27,6 +27,9 @@ local function onPlayerKill(attacker: Player, victim: Player)
 	streaks[attacker] = streak
 
 	DataService.AddStat(attacker, "PvPKills", 1)
+	if streak > (attacker:GetAttribute("BestStreak") or 0) then
+		attacker:SetAttribute("BestStreak", streak) -- recorde salvo (conquistas)
+	end
 	local xp = arena.KillXP + math.min(arena.StreakXPMax, arena.StreakXP * (streak - 1))
 
 	-- Encerrou a sequência de alguém? Bônus e anúncio

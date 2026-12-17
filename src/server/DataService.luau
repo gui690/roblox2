@@ -1,6 +1,7 @@
 -- DataService: salva/carrega os dados do jogador com DataStore.
 -- Os valores ficam como Attributes no Player (o cliente lê para mostrar na tela):
---   Level, XP, Power (equipado), Owned ("Chama,Gelo"), Spins, Pity, Kills, BossKills, PvPKills, Energy
+--   Level, XP, Power (equipado), Owned ("Chama,Gelo"), Spins, Pity, Energy,
+--   contadores (ver COUNTERS), Achievements ("nivel5,abates50") e Title (conquista do título usado)
 -- No Studio, ative "Enable Studio Access to API Services" (Game Settings > Security)
 -- para o salvamento funcionar enquanto testa.
 local DataStoreService = game:GetService("DataStoreService")
@@ -16,6 +17,10 @@ local DataService = {}
 
 local STORE_NAME = "PoderesAnime_v1"
 local MAX_RECEIPTS = 50 -- compras já entregues que guardamos (para nunca entregar 2x)
+
+-- Contadores salvos (números que só sobem). Para criar um novo, é só colocar o nome aqui
+-- e somar com DataService.AddStat(jogador, "Nome", 1).
+local COUNTERS = { "Kills", "BossKills", "PvPKills", "SpinsDone", "QuestsDone", "BestStreak" }
 
 local store: DataStore? = nil
 do
@@ -115,9 +120,11 @@ function DataService.Load(player: Player)
 	player:SetAttribute("Owned", Powers.SerializeOwned(owned))
 	player:SetAttribute("Spins", spins)
 	player:SetAttribute("Pity", tonumber(data.Pity) or 0)
-	player:SetAttribute("Kills", tonumber(data.Kills) or 0)
-	player:SetAttribute("BossKills", tonumber(data.BossKills) or 0)
-	player:SetAttribute("PvPKills", tonumber(data.PvPKills) or 0)
+	for _, counter in COUNTERS do
+		player:SetAttribute(counter, tonumber(data[counter]) or 0)
+	end
+	player:SetAttribute("Achievements", if typeof(data.Achievements) == "string" then data.Achievements else "")
+	player:SetAttribute("Title", if typeof(data.Title) == "string" then data.Title else "")
 	player:SetAttribute("Energy", Powers.GetMaxEnergy(player))
 	loaded[player] = true
 	loadedEvent:Fire()
@@ -128,19 +135,21 @@ function DataService.Save(player: Player): boolean
 	if not store or not loaded[player] or saveBlocked[player] then
 		return false
 	end
-	local data = {
+	local data: { [string]: any } = {
 		Level = player:GetAttribute("Level"),
 		XP = player:GetAttribute("XP"),
 		Power = player:GetAttribute("Power"),
 		Owned = player:GetAttribute("Owned"),
 		Spins = player:GetAttribute("Spins"),
 		Pity = player:GetAttribute("Pity"),
-		Kills = player:GetAttribute("Kills"),
-		BossKills = player:GetAttribute("BossKills"),
-		PvPKills = player:GetAttribute("PvPKills"),
+		Achievements = player:GetAttribute("Achievements"),
+		Title = player:GetAttribute("Title"),
 		Receipts = receipts[player],
 		Quests = questData[player],
 	}
+	for _, counter in COUNTERS do
+		data[counter] = player:GetAttribute(counter)
+	end
 	local ok = withRetries(function()
 		store:SetAsync(key(player), data)
 	end)

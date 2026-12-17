@@ -131,6 +131,7 @@ local function onClaim(player: Player, index: unknown)
 		return
 	end
 	quest.Claimed = true
+	DataService.AddStat(player, "QuestsDone", 1)
 	DataService.AddXP(player, def.XP)
 	if def.Spins > 0 then
 		DataService.AddSpins(player, def.Spins)

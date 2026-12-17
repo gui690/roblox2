@@ -26,6 +26,174 @@
       </Properties>
       <Item class="ModuleScript" referent="3">
         <Properties>
+          <string name="Name">Achievements</string>
+          <string name="Source"><![CDATA[-- Achievements: lista de CONQUISTAS e TÍTULOS. Servidor e cliente leem daqui.
+--
+-- Cada conquista:
+--   Name, Description  -> texto na tela (%d vira a meta)
+--   Stat               -> de onde vem o progresso (ver Achievements.Stats abaixo)
+--   Goal               -> valor para desbloquear
+--   XP, Spins          -> recompensa ao desbloquear
+--   Title              -> (opcional) título que o jogador pode usar em cima da cabeça
+--   Tier               -> cor: "Bronze", "Prata", "Ouro" ou "Mítico"
+local Shared = script.Parent
+local Powers = require(Shared:WaitForChild("Powers"))
+
+local Achievements = {}
+
+Achievements.Tiers = {
+	Bronze = Color3.fromRGB(205, 135, 80),
+	Prata = Color3.fromRGB(200, 210, 225),
+	Ouro = Color3.fromRGB(255, 205, 60),
+	["Mítico"] = Color3.fromRGB(255, 90, 200),
+}
+
+-- Como ler cada estatística a partir dos Attributes do jogador
+local function countOwned(player: Player, rarity: string?): number
+	local count = 0
+	for id in Powers.ParseOwned(player:GetAttribute("Owned")) do
+		if rarity == nil or Powers.List[id].Rarity == rarity then
+			count += 1
+		end
+	end
+	return count
+end
+
+Achievements.Stats = {
+	Level = function(player: Player): number
+		return player:GetAttribute("Level") or 1
+	end,
+	Kills = function(player: Player): number
+		return player:GetAttribute("Kills") or 0
+	end,
+	BossKills = function(player: Player): number
+		return player:GetAttribute("BossKills") or 0
+	end,
+	PvPKills = function(player: Player): number
+		return player:GetAttribute("PvPKills") or 0
+	end,
+	BestStreak = function(player: Player): number
+		return player:GetAttribute("BestStreak") or 0
+	end,
+	SpinsDone = function(player: Player): number
+		return player:GetAttribute("SpinsDone") or 0
+	end,
+	QuestsDone = function(player: Player): number
+		return player:GetAttribute("QuestsDone") or 0
+	end,
+	Collection = function(player: Player): number
+		return countOwned(player, nil)
+	end,
+	Legendaries = function(player: Player): number
+		return countOwned(player, "Lendário")
+	end,
+}
+
+-- Attributes que, quando mudam, podem desbloquear algo
+Achievements.WatchAttributes = { "Level", "Kills", "BossKills", "PvPKills", "BestStreak", "SpinsDone", "QuestsDone", "Owned" }
+
+-- Ordem em que aparecem na tela
+Achievements.Order = {
+	"nivel5", "nivel15", "nivel30", "nivel50",
+	"abates50", "abates300", "abates1000",
+	"chefe1", "chefe10", "chefe50",
+	"arena10", "arena100", "sequencia5", "sequencia10",
+	"colecao6", "colecaoTotal", "lendario1",
+	"giros50", "giros300",
+	"missoes10", "missoes60",
+}
+
+Achievements.List = {
+	-- Nível
+	nivel5 = { Name = "Primeiros Passos", Description = "Chegue ao nível %d", Stat = "Level", Goal = 5, XP = 0, Spins = 2, Tier = "Bronze", Title = "Aprendiz" },
+	nivel15 = { Name = "Despertado", Description = "Chegue ao nível %d", Stat = "Level", Goal = 15, XP = 0, Spins = 4, Tier = "Prata", Title = "Veterano" },
+	nivel30 = { Name = "Ascensão", Description = "Chegue ao nível %d", Stat = "Level", Goal = 30, XP = 0, Spins = 8, Tier = "Ouro", Title = "Mestre dos Poderes" },
+	nivel50 = { Name = "Além do Limite", Description = "Chegue ao nível %d", Stat = "Level", Goal = 50, XP = 0, Spins = 15, Tier = "Mítico", Title = "Lenda Viva" },
+
+	-- Abates
+	abates50 = { Name = "Caçador", Description = "Derrote %d inimigos ou jogadores", Stat = "Kills", Goal = 50, XP = 300, Spins = 1, Tier = "Bronze" },
+	abates300 = { Name = "Exterminador", Description = "Derrote %d inimigos ou jogadores", Stat = "Kills", Goal = 300, XP = 1000, Spins = 3, Tier = "Prata", Title = "Exterminador" },
+	abates1000 = { Name = "Ceifador", Description = "Derrote %d inimigos ou jogadores", Stat = "Kills", Goal = 1000, XP = 3000, Spins = 8, Tier = "Ouro", Title = "Ceifador" },
+
+	-- Chefe
+	chefe1 = { Name = "Desafiante", Description = "Ajude a derrotar o chefe %d vez", Stat = "BossKills", Goal = 1, XP = 500, Spins = 2, Tier = "Bronze" },
+	chefe10 = { Name = "Caçador de Chefes", Description = "Ajude a derrotar o chefe %d vezes", Stat = "BossKills", Goal = 10, XP = 1500, Spins = 5, Tier = "Prata", Title = "Caçador de Chefes" },
+	chefe50 = { Name = "Pesadelo do Abismo", Description = "Ajude a derrotar o chefe %d vezes", Stat = "BossKills", Goal = 50, XP = 5000, Spins = 12, Tier = "Mítico", Title = "Pesadelo do Abismo" },
+
+	-- Arena PvP
+	arena10 = { Name = "Gladiador", Description = "Derrote %d jogadores na Arena", Stat = "PvPKills", Goal = 10, XP = 500, Spins = 2, Tier = "Bronze", Title = "Gladiador" },
+	arena100 = { Name = "Campeão da Arena", Description = "Derrote %d jogadores na Arena", Stat = "PvPKills", Goal = 100, XP = 3000, Spins = 8, Tier = "Ouro", Title = "Campeão da Arena" },
+	sequencia5 = { Name = "Imparável", Description = "Faça %d abates seguidos na Arena", Stat = "BestStreak", Goal = 5, XP = 800, Spins = 3, Tier = "Prata", Title = "Imparável" },
+	sequencia10 = { Name = "Intocável", Description = "Faça %d abates seguidos na Arena", Stat = "BestStreak", Goal = 10, XP = 2500, Spins = 6, Tier = "Mítico", Title = "Intocável" },
+
+	-- Coleção
+	colecao6 = { Name = "Colecionador", Description = "Tenha %d poderes diferentes", Stat = "Collection", Goal = 6, XP = 600, Spins = 3, Tier = "Prata", Title = "Colecionador" },
+	colecaoTotal = { Name = "Mestre Elemental", Description = "Tenha todos os %d poderes", Stat = "Collection", Goal = #Powers.Order, XP = 5000, Spins = 10, Tier = "Mítico", Title = "Mestre Elemental" },
+	lendario1 = { Name = "Escolhido", Description = "Consiga um poder Lendário", Stat = "Legendaries", Goal = 1, XP = 1000, Spins = 0, Tier = "Ouro", Title = "Escolhido pelas Estrelas" },
+
+	-- Roleta
+	giros50 = { Name = "Sortudo", Description = "Gire a roleta %d vezes", Stat = "SpinsDone", Goal = 50, XP = 400, Spins = 3, Tier = "Bronze" },
+	giros300 = { Name = "Mestre da Roleta", Description = "Gire a roleta %d vezes", Stat = "SpinsDone", Goal = 300, XP = 2000, Spins = 10, Tier = "Ouro", Title = "Mestre da Roleta" },
+
+	-- Missões diárias
+	missoes10 = { Name = "Dedicado", Description = "Complete %d missões diárias", Stat = "QuestsDone", Goal = 10, XP = 500, Spins = 2, Tier = "Bronze" },
+	missoes60 = { Name = "Incansável", Description = "Complete %d missões diárias", Stat = "QuestsDone", Goal = 60, XP = 2500, Spins = 8, Tier = "Ouro", Title = "Incansável" },
+}
+
+function Achievements.Describe(id: string): string
+	local def = Achievements.List[id]
+	if string.find(def.Description, "%%d") then
+		return string.format(def.Description, def.Goal)
+	end
+	return def.Description
+end
+
+function Achievements.Progress(player: Player, id: string): number
+	local def = Achievements.List[id]
+	local getter = Achievements.Stats[def.Stat]
+	return if getter then getter(player) else 0
+end
+
+-- Conquistas desbloqueadas, guardadas como texto "nivel5,abates50"
+function Achievements.ParseUnlocked(text: string?): { [string]: boolean }
+	local unlocked = {}
+	for id in string.gmatch(text or "", "[^,]+") do
+		if Achievements.List[id] then
+			unlocked[id] = true
+		end
+	end
+	return unlocked
+end
+
+function Achievements.SerializeUnlocked(unlocked: { [string]: boolean }): string
+	local ids = {}
+	for _, id in Achievements.Order do
+		if unlocked[id] then
+			table.insert(ids, id)
+		end
+	end
+	return table.concat(ids, ",")
+end
+
+-- Título que o jogador está usando (texto e cor), ou nil
+function Achievements.GetTitle(player: Player): (string?, Color3?)
+	local id = player:GetAttribute("Title")
+	local def = id and Achievements.List[id]
+	if not def or not def.Title then
+		return nil, nil
+	end
+	if not Achievements.ParseUnlocked(player:GetAttribute("Achievements"))[id] then
+		return nil, nil
+	end
+	return def.Title, Achievements.Tiers[def.Tier]
+end
+
+return Achievements
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="4">
+        <Properties>
           <string name="Name">Net</string>
           <string name="Source"><![CDATA[-- Net: cria (no servidor) e busca (no cliente) os RemoteEvents do jogo.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -42,6 +210,7 @@ local REMOTES = {
 	"Buy", -- cliente -> servidor: comprar na loja ("Pass" ou "Product", chave)
 	"Effect", -- servidor -> clientes: ("Sound", nome, posicao, tom) ou ("Shake", posicao, forca, raio)
 	"ClaimQuest", -- cliente -> servidor: resgatar a recompensa da missão (indice)
+	"EquipTitle", -- cliente -> servidor: usar o título de uma conquista (id, ou "" para tirar)
 	"ClaimQuestBonus", -- cliente -> servidor: resgatar o bônus de completar todas as missões do dia
 }
 
@@ -74,7 +243,7 @@ return Net
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="4">
+      <Item class="ModuleScript" referent="5">
         <Properties>
           <string name="Name">Poses</string>
           <string name="Source"><![CDATA[-- Poses: animações de ataque feitas por CÓDIGO (não precisam de upload).
@@ -259,7 +428,7 @@ return Poses
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="5">
+      <Item class="ModuleScript" referent="6">
         <Properties>
           <string name="Name">Powers</string>
           <string name="Source"><![CDATA[-- Powers: TODA a configuração de poderes fica aqui.
@@ -920,7 +1089,7 @@ return Powers
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="6">
+      <Item class="ModuleScript" referent="7">
         <Properties>
           <string name="Name">Quests</string>
           <string name="Source"><![CDATA[-- Quests: configuração das MISSÕES DIÁRIAS.
@@ -991,7 +1160,7 @@ return Quests
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="7">
+      <Item class="ModuleScript" referent="8">
         <Properties>
           <string name="Name">Shop</string>
           <string name="Source"><![CDATA[-- Shop: configuração da LOJA (Game Passes e pacotes de giros).
@@ -1098,7 +1267,7 @@ return Shop
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="8">
+      <Item class="ModuleScript" referent="9">
         <Properties>
           <string name="Name">Sounds</string>
           <string name="Source"><![CDATA[-- Sounds: TODOS os sons do jogo.
@@ -1141,7 +1310,7 @@ return Sounds
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="9">
+      <Item class="ModuleScript" referent="10">
         <Properties>
           <string name="Name">Zones</string>
           <string name="Source"><![CDATA[-- Zones: zona segura e arena PvP. Servidor e cliente leem daqui.
@@ -1221,11 +1390,11 @@ return Zones
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="10">
+  <Item class="ServerScriptService" referent="11">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Script" referent="11">
+    <Item class="Script" referent="12">
       <Properties>
         <string name="Name">Server</string>
         <token name="RunContext">0</token>
@@ -1242,6 +1411,7 @@ local LeaderstatsService = require(script.LeaderstatsService)
 local LeaderboardService = require(script.LeaderboardService)
 local QuestService = require(script.QuestService)
 local ZoneService = require(script.ZoneService)
+local AchievementService = require(script.AchievementService)
 
 DataService.Start()
 PowerService.Start()
@@ -1251,6 +1421,7 @@ LeaderstatsService.Start()
 LeaderboardService.Start()
 QuestService.Start()
 ZoneService.Start()
+AchievementService.Start()
 MapService.Start()
 DummyService.Start()
 EnemyService.Start()
@@ -1259,7 +1430,7 @@ BossService.Start()
 print("[PoderesAnime] servidor iniciado")
 ]]></string>
       </Properties>
-      <Item class="ModuleScript" referent="12">
+      <Item class="ModuleScript" referent="13">
         <Properties>
           <string name="Name">Abilities</string>
           <string name="Source"><![CDATA[-- Abilities: um comportamento por "Kind" (definido em src/shared/Powers.luau).
@@ -1816,7 +1987,154 @@ return Abilities
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="13">
+      <Item class="ModuleScript" referent="14">
+        <Properties>
+          <string name="Name">AchievementService</string>
+          <string name="Source"><![CDATA[-- AchievementService: desbloqueia conquistas, entrega recompensas e troca o título.
+-- Confere sempre que um Attribute de Achievements.WatchAttributes muda (nível, abates...).
+-- Jogadores antigos que já passaram das metas recebem tudo ao entrar.
+local Players = game:GetService("Players")
+
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Achievements = require(Shared:WaitForChild("Achievements"))
+local Net = require(Shared:WaitForChild("Net"))
+
+local DataService = require(script.Parent.DataService)
+local VFX = require(script.Parent.VFX)
+
+local AchievementService = {}
+
+local Notify = Net.Get("Notify")
+local pending: { [Player]: boolean } = {}
+local lastEquip: { [Player]: number } = {}
+
+local function check(player: Player)
+	if not player.Parent or not DataService.IsLoaded(player) then
+		return
+	end
+	local unlocked = Achievements.ParseUnlocked(player:GetAttribute("Achievements"))
+	local new = {}
+	for _, id in Achievements.Order do
+		local def = Achievements.List[id]
+		if not unlocked[id] and Achievements.Progress(player, id) >= def.Goal then
+			unlocked[id] = true
+			table.insert(new, id)
+		end
+	end
+	if #new == 0 then
+		return
+	end
+	-- Grava antes de dar a recompensa: subir de nível chama check de novo
+	player:SetAttribute("Achievements", Achievements.SerializeUnlocked(unlocked))
+
+	for _, id in new do
+		local def = Achievements.List[id]
+		local color = Achievements.Tiers[def.Tier]
+		if def.XP > 0 then
+			DataService.AddXP(player, def.XP)
+		end
+		if def.Spins > 0 then
+			DataService.AddSpins(player, def.Spins)
+		end
+		local reward = {}
+		if def.XP > 0 then
+			table.insert(reward, ("+%d XP"):format(def.XP))
+		end
+		if def.Spins > 0 then
+			table.insert(reward, ("+%d giro%s"):format(def.Spins, if def.Spins == 1 then "" else "s"))
+		end
+		Notify:FireClient(
+			player,
+			("🏅 Conquista: %s! %s"):format(def.Name, table.concat(reward, " ")),
+			color
+		)
+		if def.Title then
+			Notify:FireClient(player, ("Novo título liberado: «%s» (aperte K)"):format(def.Title), color)
+		end
+	end
+
+	-- Anúncio para o servidor (resumido se forem muitas de uma vez, ex.: ao entrar)
+	if #new <= 2 then
+		for _, id in new do
+			local def = Achievements.List[id]
+			if def.Tier == "Ouro" or def.Tier == "Mítico" then
+				Notify:FireAllClients(
+					("🏅 %s desbloqueou «%s»!"):format(player.DisplayName, def.Name),
+					Achievements.Tiers[def.Tier]
+				)
+			end
+		end
+	end
+
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if root then
+		VFX.Emit(root.Position, "Estrela", 40, Achievements.Tiers[Achievements.List[new[1]].Tier])
+		VFX.Sound("Vitoria", root.Position, 1.1)
+	end
+end
+
+-- Junta várias mudanças seguidas numa conferência só
+local function schedule(player: Player)
+	if pending[player] then
+		return
+	end
+	pending[player] = true
+	task.delay(0.3, function()
+		pending[player] = nil
+		check(player)
+	end)
+end
+
+local function onEquipTitle(player: Player, id: unknown)
+	if typeof(id) ~= "string" or #id > 40 then
+		return
+	end
+	if lastEquip[player] and os.clock() - lastEquip[player] < 0.5 then
+		return
+	end
+	lastEquip[player] = os.clock()
+	if id == "" then
+		player:SetAttribute("Title", "")
+		return
+	end
+	local def = Achievements.List[id]
+	if not def or not def.Title then
+		return
+	end
+	if not Achievements.ParseUnlocked(player:GetAttribute("Achievements"))[id] then
+		return
+	end
+	player:SetAttribute("Title", id)
+end
+
+function AchievementService.Start()
+	Net.Get("EquipTitle").OnServerEvent:Connect(onEquipTitle)
+
+	local function setup(player: Player)
+		for _, attribute in Achievements.WatchAttributes do
+			player:GetAttributeChangedSignal(attribute):Connect(function()
+				schedule(player)
+			end)
+		end
+		if DataService.WaitForLoad(player) then
+			schedule(player)
+		end
+	end
+	Players.PlayerAdded:Connect(setup)
+	for _, player in Players:GetPlayers() do
+		task.spawn(setup, player)
+	end
+	Players.PlayerRemoving:Connect(function(player)
+		pending[player] = nil
+		lastEquip[player] = nil
+	end)
+end
+
+return AchievementService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="15">
         <Properties>
           <string name="Name">BossService</string>
           <string name="Source"><![CDATA[-- BossService: o chefão da arena.
@@ -2188,7 +2506,7 @@ return BossService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="14">
+      <Item class="ModuleScript" referent="16">
         <Properties>
           <string name="Name">Combat</string>
           <string name="Source"><![CDATA[-- Combat: encontrar alvos, aplicar dano, lentidão/congelamento e dar XP.
@@ -2400,12 +2718,13 @@ return Combat
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="15">
+      <Item class="ModuleScript" referent="17">
         <Properties>
           <string name="Name">DataService</string>
           <string name="Source"><![CDATA[-- DataService: salva/carrega os dados do jogador com DataStore.
 -- Os valores ficam como Attributes no Player (o cliente lê para mostrar na tela):
---   Level, XP, Power (equipado), Owned ("Chama,Gelo"), Spins, Pity, Kills, BossKills, PvPKills, Energy
+--   Level, XP, Power (equipado), Owned ("Chama,Gelo"), Spins, Pity, Energy,
+--   contadores (ver COUNTERS), Achievements ("nivel5,abates50") e Title (conquista do título usado)
 -- No Studio, ative "Enable Studio Access to API Services" (Game Settings > Security)
 -- para o salvamento funcionar enquanto testa.
 local DataStoreService = game:GetService("DataStoreService")
@@ -2421,6 +2740,10 @@ local DataService = {}
 
 local STORE_NAME = "PoderesAnime_v1"
 local MAX_RECEIPTS = 50 -- compras já entregues que guardamos (para nunca entregar 2x)
+
+-- Contadores salvos (números que só sobem). Para criar um novo, é só colocar o nome aqui
+-- e somar com DataService.AddStat(jogador, "Nome", 1).
+local COUNTERS = { "Kills", "BossKills", "PvPKills", "SpinsDone", "QuestsDone", "BestStreak" }
 
 local store: DataStore? = nil
 do
@@ -2520,9 +2843,11 @@ function DataService.Load(player: Player)
 	player:SetAttribute("Owned", Powers.SerializeOwned(owned))
 	player:SetAttribute("Spins", spins)
 	player:SetAttribute("Pity", tonumber(data.Pity) or 0)
-	player:SetAttribute("Kills", tonumber(data.Kills) or 0)
-	player:SetAttribute("BossKills", tonumber(data.BossKills) or 0)
-	player:SetAttribute("PvPKills", tonumber(data.PvPKills) or 0)
+	for _, counter in COUNTERS do
+		player:SetAttribute(counter, tonumber(data[counter]) or 0)
+	end
+	player:SetAttribute("Achievements", if typeof(data.Achievements) == "string" then data.Achievements else "")
+	player:SetAttribute("Title", if typeof(data.Title) == "string" then data.Title else "")
 	player:SetAttribute("Energy", Powers.GetMaxEnergy(player))
 	loaded[player] = true
 	loadedEvent:Fire()
@@ -2533,19 +2858,21 @@ function DataService.Save(player: Player): boolean
 	if not store or not loaded[player] or saveBlocked[player] then
 		return false
 	end
-	local data = {
+	local data: { [string]: any } = {
 		Level = player:GetAttribute("Level"),
 		XP = player:GetAttribute("XP"),
 		Power = player:GetAttribute("Power"),
 		Owned = player:GetAttribute("Owned"),
 		Spins = player:GetAttribute("Spins"),
 		Pity = player:GetAttribute("Pity"),
-		Kills = player:GetAttribute("Kills"),
-		BossKills = player:GetAttribute("BossKills"),
-		PvPKills = player:GetAttribute("PvPKills"),
+		Achievements = player:GetAttribute("Achievements"),
+		Title = player:GetAttribute("Title"),
 		Receipts = receipts[player],
 		Quests = questData[player],
 	}
+	for _, counter in COUNTERS do
+		data[counter] = player:GetAttribute(counter)
+	end
 	local ok = withRetries(function()
 		store:SetAsync(key(player), data)
 	end)
@@ -2669,7 +2996,7 @@ return DataService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="16">
+      <Item class="ModuleScript" referent="18">
         <Properties>
           <string name="Name">DummyService</string>
           <string name="Source"><![CDATA[-- DummyService: cria bonecos de treino que renascem depois de derrotados.
@@ -2760,7 +3087,7 @@ return DummyService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="17">
+      <Item class="ModuleScript" referent="19">
         <Properties>
           <string name="Name">EnemyConfig</string>
           <string name="Source"><![CDATA[-- EnemyConfig: TODA a configuração de inimigos e do chefão fica aqui.
@@ -2854,7 +3181,7 @@ return EnemyConfig
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="18">
+      <Item class="ModuleScript" referent="20">
         <Properties>
           <string name="Name">EnemyService</string>
           <string name="Source"><![CDATA[-- EnemyService: inimigos do acampamento. Eles andam, perseguem, atacam e renascem.
@@ -3055,7 +3382,7 @@ return EnemyService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="19">
+      <Item class="ModuleScript" referent="21">
         <Properties>
           <string name="Name">EnemyUtil</string>
           <string name="Source"><![CDATA[-- EnemyUtil: peças em comum entre inimigos e chefão.
@@ -3318,7 +3645,7 @@ return EnemyUtil
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="20">
+      <Item class="ModuleScript" referent="22">
         <Properties>
           <string name="Name">LeaderboardService</string>
           <string name="Source"><![CDATA[-- LeaderboardService: placares no mapa com o TOP 10 de TODOS os servidores
@@ -3674,7 +4001,7 @@ return LeaderboardService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="21">
+      <Item class="ModuleScript" referent="23">
         <Properties>
           <string name="Name">LeaderstatsService</string>
           <string name="Source"><![CDATA[-- LeaderstatsService: colunas na lista de jogadores (Nível, Abates, Chefes, Poder)
@@ -3684,6 +4011,7 @@ local Players = game:GetService("Players")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Powers = require(Shared:WaitForChild("Powers"))
+local Achievements = require(Shared:WaitForChild("Achievements"))
 
 local DataService = require(script.Parent.DataService)
 
@@ -3729,6 +4057,11 @@ end
 local function updateTag(player: Player, billboard: BillboardGui)
 	local top = billboard:FindFirstChild("Topo") :: TextLabel
 	local bottom = billboard:FindFirstChild("Base") :: TextLabel
+	local titleLabel = billboard:FindFirstChild("Titulo") :: TextLabel
+	local title, titleColor = Achievements.GetTitle(player)
+	titleLabel.Visible = title ~= nil
+	titleLabel.Text = if title then "«" .. title .. "»" else ""
+	titleLabel.TextColor3 = titleColor or Color3.new(1, 1, 1)
 	local crown = if player:GetAttribute("Crown") then "👑 " else ""
 	local vip = player:GetAttribute("Pass_VIP") == true
 	top.Text = ("%s%sNv. %d"):format(crown, if vip then "[VIP] " else "", player:GetAttribute("Level") or 1)
@@ -3754,8 +4087,8 @@ local function addTag(player: Player, character: Model)
 	end
 	local billboard = Instance.new("BillboardGui")
 	billboard.Name = "Etiqueta"
-	billboard.Size = UDim2.fromOffset(220, 44)
-	billboard.StudsOffset = Vector3.new(0, 3.4, 0)
+	billboard.Size = UDim2.fromOffset(220, 60)
+	billboard.StudsOffset = Vector3.new(0, 3.9, 0)
 	billboard.MaxDistance = 90
 	billboard.Adornee = head :: BasePart
 
@@ -3771,14 +4104,15 @@ local function addTag(player: Player, character: Model)
 		l.Parent = billboard
 		return l
 	end
-	label("Topo", 0, 22)
-	label("Base", 22, 20)
+	label("Titulo", 0, 16) -- título da conquista escolhida
+	label("Topo", 16, 22)
+	label("Base", 38, 20)
 
 	updateTag(player, billboard)
 	billboard.Parent = head
 
 	local connections = {}
-	for _, attribute in { "Level", "Power", "Crown", "Awakened", "Pass_VIP" } do
+	for _, attribute in { "Level", "Power", "Crown", "Awakened", "Pass_VIP", "Title", "Achievements" } do
 		table.insert(
 			connections,
 			player:GetAttributeChangedSignal(attribute):Connect(function()
@@ -3818,7 +4152,7 @@ return LeaderstatsService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="22">
+      <Item class="ModuleScript" referent="24">
         <Properties>
           <string name="Name">MapService</string>
           <string name="Source"><![CDATA[-- MapService: monta as áreas do mapa por código (acampamento, arena do chefe e placas).
@@ -4053,7 +4387,7 @@ return MapService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="23">
+      <Item class="ModuleScript" referent="25">
         <Properties>
           <string name="Name">PowerService</string>
           <string name="Source"><![CDATA[-- PowerService: recebe os pedidos do cliente, VALIDA tudo no servidor
@@ -4333,7 +4667,7 @@ return PowerService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="24">
+      <Item class="ModuleScript" referent="26">
         <Properties>
           <string name="Name">QuestService</string>
           <string name="Source"><![CDATA[-- QuestService: missões diárias.
@@ -4469,6 +4803,7 @@ local function onClaim(player: Player, index: unknown)
 		return
 	end
 	quest.Claimed = true
+	DataService.AddStat(player, "QuestsDone", 1)
 	DataService.AddXP(player, def.XP)
 	if def.Spins > 0 then
 		DataService.AddSpins(player, def.Spins)
@@ -4560,7 +4895,7 @@ return QuestService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="25">
+      <Item class="ModuleScript" referent="27">
         <Properties>
           <string name="Name">ShopService</string>
           <string name="Source"><![CDATA[-- ShopService: loja com Game Passes e pacotes de giros (Developer Products).
@@ -4739,7 +5074,7 @@ return ShopService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="26">
+      <Item class="ModuleScript" referent="28">
         <Properties>
           <string name="Name">SpinService</string>
           <string name="Source"><![CDATA[-- SpinService: a roleta de poderes.
@@ -4841,6 +5176,7 @@ local function onSpin(player: Player)
 
 	SpinResult:FireClient(player, powerId, isNew, autoEquipped)
 	QuestService.Progress(player, "Spin", 1)
+	DataService.AddStat(player, "SpinsDone", 1)
 
 	-- Recompensas e anúncios depois da animação, para não estragar a surpresa
 	task.delay(SPIN_COOLDOWN, function()
@@ -4890,7 +5226,7 @@ return SpinService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="27">
+      <Item class="ModuleScript" referent="29">
         <Properties>
           <string name="Name">VFX</string>
           <string name="Source"><![CDATA[-- VFX: efeitos visuais e sonoros.
@@ -5402,7 +5738,7 @@ return VFX
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="28">
+      <Item class="ModuleScript" referent="30">
         <Properties>
           <string name="Name">ZoneService</string>
           <string name="Source"><![CDATA[-- ZoneService: zona segura e arena PvP.
@@ -5434,6 +5770,9 @@ local function onPlayerKill(attacker: Player, victim: Player)
 	streaks[attacker] = streak
 
 	DataService.AddStat(attacker, "PvPKills", 1)
+	if streak > (attacker:GetAttribute("BestStreak") or 0) then
+		attacker:SetAttribute("BestStreak", streak) -- recorde salvo (conquistas)
+	end
 	local xp = arena.KillXP + math.min(arena.StreakXPMax, arena.StreakXP * (streak - 1))
 
 	-- Encerrou a sequência de alguém? Bônus e anúncio
@@ -5520,15 +5859,15 @@ return ZoneService
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="29">
+  <Item class="StarterPlayer" referent="31">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="30">
+    <Item class="StarterPlayerScripts" referent="32">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="LocalScript" referent="31">
+      <Item class="LocalScript" referent="33">
         <Properties>
           <string name="Name">Client</string>
           <string name="Source"><![CDATA[-- Cliente: lê o teclado/toque, mira com o mouse e envia os pedidos ao servidor.
@@ -5544,6 +5883,7 @@ require(script:WaitForChild("Effects")) -- sons e tremor de câmera
 local PowerMenu = require(script:WaitForChild("PowerMenu"))
 local ShopMenu = require(script:WaitForChild("ShopMenu"))
 local QuestMenu = require(script:WaitForChild("QuestMenu"))
+local AchievementMenu = require(script:WaitForChild("AchievementMenu"))
 
 local player = Players.LocalPlayer
 
@@ -5579,7 +5919,7 @@ local function getAimPosition(): Vector3
 end
 
 local function useKey(key: string)
-	if PowerMenu.IsVisible() or ShopMenu.IsVisible() or QuestMenu.IsVisible() then
+	if PowerMenu.IsVisible() or ShopMenu.IsVisible() or QuestMenu.IsVisible() or AchievementMenu.IsVisible() then
 		return
 	end
 	if key == Powers.Awakening.Key then
@@ -5594,20 +5934,28 @@ local function useKey(key: string)
 end
 
 -- Abrir uma tela fecha as outras
+local menus = { PowerMenu, ShopMenu, QuestMenu, AchievementMenu }
+local function closeOthers(keep: any)
+	for _, menu in menus do
+		if menu ~= keep then
+			menu.SetVisible(false)
+		end
+	end
+end
 local function togglePowers()
 	PowerMenu.Toggle()
 	if PowerMenu.IsVisible() then
-		ShopMenu.SetVisible(false)
-		QuestMenu.SetVisible(false)
+		closeOthers(PowerMenu)
 	end
 end
 ShopMenu.OnOpen(function()
-	PowerMenu.SetVisible(false)
-	QuestMenu.SetVisible(false)
+	closeOthers(ShopMenu)
 end)
 QuestMenu.OnOpen(function()
-	PowerMenu.SetVisible(false)
-	ShopMenu.SetVisible(false)
+	closeOthers(QuestMenu)
+end)
+AchievementMenu.OnOpen(function()
+	closeOthers(AchievementMenu)
 end)
 PowerMenu.OnShopRequested(function()
 	ShopMenu.SetVisible(true)
@@ -5633,6 +5981,10 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 	end
 	if input.KeyCode == Enum.KeyCode.M then
 		QuestMenu.Toggle()
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.K then
+		AchievementMenu.Toggle()
 		return
 	end
 	local key = keyMap[input.KeyCode]
@@ -5662,7 +6014,393 @@ task.spawn(function()
 end)
 ]]></string>
         </Properties>
-        <Item class="ModuleScript" referent="32">
+        <Item class="ModuleScript" referent="34">
+          <Properties>
+            <string name="Name">AchievementMenu</string>
+            <string name="Source"><![CDATA[-- AchievementMenu: tela de CONQUISTAS e TÍTULOS. Abre com K ou com o botão 🏅.
+local Players = game:GetService("Players")
+
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Achievements = require(Shared:WaitForChild("Achievements"))
+local Net = require(Shared:WaitForChild("Net"))
+local UI = require(script.Parent:WaitForChild("UI"))
+local Hud = require(script.Parent:WaitForChild("Hud"))
+local Effects = require(script.Parent:WaitForChild("Effects"))
+
+local make, corner, stroke = UI.make, UI.corner, UI.stroke
+local FONT = UI.FONT
+local player = Players.LocalPlayer
+local EquipTitle = Net.Get("EquipTitle")
+
+local GREY = Color3.fromRGB(70, 70, 85)
+local GOLD = Color3.fromRGB(255, 205, 60)
+
+local AchievementMenu = {}
+
+---------------------------------------------------------------------------
+-- Janela
+
+local window = make("Frame", {
+	Name = "Conquistas",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromOffset(660, 520),
+	BackgroundColor3 = Color3.fromRGB(14, 14, 22),
+	BackgroundTransparency = 0.05,
+	Visible = false,
+	ZIndex = 10,
+	Parent = Hud.Gui,
+}, {
+	corner(16),
+	stroke(GOLD, 2),
+})
+local uiScale = make("UIScale", { Parent = window })
+
+local header = make("TextLabel", {
+	Position = UDim2.fromOffset(24, 12),
+	Size = UDim2.new(1, -100, 0, 36),
+	BackgroundTransparency = 1,
+	Font = Enum.Font.GothamBlack,
+	TextSize = 26,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextColor3 = Color3.new(1, 1, 1),
+	Text = "🏅 CONQUISTAS",
+	ZIndex = 11,
+	Parent = window,
+})
+
+local closeButton = make("TextButton", {
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -14, 0, 12),
+	Size = UDim2.fromOffset(40, 40),
+	BackgroundColor3 = Color3.fromRGB(60, 30, 40),
+	Font = FONT,
+	TextSize = 20,
+	TextColor3 = Color3.new(1, 1, 1),
+	Text = "X",
+	ZIndex = 11,
+	Parent = window,
+}, { corner(10) })
+
+-- Título atual + botão para tirar
+local titleBar = make("Frame", {
+	Position = UDim2.fromOffset(20, 56),
+	Size = UDim2.new(1, -40, 0, 40),
+	BackgroundColor3 = Color3.fromRGB(30, 28, 40),
+	ZIndex = 11,
+	Parent = window,
+}, { corner(10) })
+local currentTitle = make("TextLabel", {
+	Position = UDim2.fromOffset(14, 0),
+	Size = UDim2.new(1, -160, 1, 0),
+	BackgroundTransparency = 1,
+	Font = FONT,
+	TextSize = 15,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextColor3 = Color3.new(1, 1, 1),
+	Text = "",
+	ZIndex = 12,
+	Parent = titleBar,
+})
+local removeButton = make("TextButton", {
+	AnchorPoint = Vector2.new(1, 0.5),
+	Position = UDim2.new(1, -8, 0.5, 0),
+	Size = UDim2.fromOffset(130, 30),
+	BackgroundColor3 = Color3.fromRGB(90, 40, 50),
+	Font = FONT,
+	TextSize = 13,
+	TextColor3 = Color3.new(1, 1, 1),
+	Text = "Tirar título",
+	ZIndex = 12,
+	Parent = titleBar,
+}, { corner(8) })
+removeButton.Activated:Connect(function()
+	Effects.Play("Clique")
+	EquipTitle:FireServer("")
+end)
+
+local list = make("ScrollingFrame", {
+	Position = UDim2.fromOffset(20, 106),
+	Size = UDim2.new(1, -40, 1, -120),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	ScrollBarThickness = 6,
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	CanvasSize = UDim2.new(),
+	ZIndex = 11,
+	Parent = window,
+}, {
+	make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
+	make("UIPadding", { PaddingRight = UDim.new(0, 10) }),
+})
+
+---------------------------------------------------------------------------
+-- Linhas
+
+type Row = {
+	Frame: Frame,
+	Strip: Frame,
+	Name: TextLabel,
+	Desc: TextLabel,
+	Fill: Frame,
+	BarText: TextLabel,
+	Status: TextLabel,
+	Button: TextButton,
+}
+local rows: { [string]: Row } = {}
+
+for i, id in Achievements.Order do
+	local def = Achievements.List[id]
+	local tierColor = Achievements.Tiers[def.Tier]
+	local frame = make("Frame", {
+		Size = UDim2.new(1, 0, 0, 78),
+		BackgroundColor3 = Color3.fromRGB(26, 26, 38),
+		LayoutOrder = i,
+		ZIndex = 12,
+		Parent = list,
+	}, { corner(10) })
+	local strip = make("Frame", {
+		Size = UDim2.new(0, 6, 1, 0),
+		BackgroundColor3 = tierColor,
+		ZIndex = 13,
+		Parent = frame,
+	}, { corner(3) })
+
+	local reward = {}
+	if def.XP > 0 then
+		table.insert(reward, ("+%d XP"):format(def.XP))
+	end
+	if def.Spins > 0 then
+		table.insert(reward, ("+%d giro%s"):format(def.Spins, if def.Spins == 1 then "" else "s"))
+	end
+	if def.Title then
+		table.insert(reward, ("título «%s»"):format(def.Title))
+	end
+
+	local nameLabel = make("TextLabel", {
+		Position = UDim2.fromOffset(18, 6),
+		Size = UDim2.new(1, -190, 0, 20),
+		BackgroundTransparency = 1,
+		Font = FONT,
+		TextSize = 16,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = tierColor,
+		Text = ("%s  •  %s"):format(def.Name, def.Tier),
+		ZIndex = 13,
+		Parent = frame,
+	})
+	local desc = make("TextLabel", {
+		Position = UDim2.fromOffset(18, 27),
+		Size = UDim2.new(1, -190, 0, 16),
+		BackgroundTransparency = 1,
+		Font = Enum.Font.Gotham,
+		TextSize = 13,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		TextColor3 = Color3.fromRGB(210, 210, 225),
+		Text = Achievements.Describe(id) .. "   (" .. table.concat(reward, ", ") .. ")",
+		ZIndex = 13,
+		Parent = frame,
+	})
+	local bar = make("Frame", {
+		Position = UDim2.fromOffset(18, 50),
+		Size = UDim2.new(1, -190, 0, 16),
+		BackgroundColor3 = Color3.fromRGB(45, 45, 60),
+		ZIndex = 13,
+		Parent = frame,
+	}, { corner(8) })
+	local fill = make("Frame", {
+		Size = UDim2.fromScale(0, 1),
+		BackgroundColor3 = tierColor,
+		ZIndex = 14,
+		Parent = bar,
+	}, { corner(8) })
+	local barText = make("TextLabel", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Font = FONT,
+		TextSize = 11,
+		TextColor3 = Color3.new(1, 1, 1),
+		TextStrokeTransparency = 0.4,
+		Text = "",
+		ZIndex = 15,
+		Parent = bar,
+	})
+	local status = make("TextLabel", {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -12, 0, 8),
+		Size = UDim2.fromOffset(150, 20),
+		BackgroundTransparency = 1,
+		Font = FONT,
+		TextSize = 14,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextColor3 = Color3.fromRGB(170, 170, 190),
+		Text = "",
+		ZIndex = 13,
+		Parent = frame,
+	})
+	local button = make("TextButton", {
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -12, 1, -8),
+		Size = UDim2.fromOffset(150, 32),
+		BackgroundColor3 = GREY,
+		Font = FONT,
+		TextSize = 13,
+		TextColor3 = Color3.new(1, 1, 1),
+		Text = "",
+		Visible = false,
+		ZIndex = 13,
+		Parent = frame,
+	}, { corner(8) })
+	button.Activated:Connect(function()
+		Effects.Play("Clique")
+		EquipTitle:FireServer(id)
+	end)
+
+	rows[id] = {
+		Frame = frame,
+		Strip = strip,
+		Name = nameLabel,
+		Desc = desc,
+		Fill = fill,
+		BarText = barText,
+		Status = status,
+		Button = button,
+	}
+end
+
+---------------------------------------------------------------------------
+-- Botão no canto da tela
+
+local openButton = make("TextButton", {
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -16, 0, 160),
+	Size = UDim2.fromOffset(150, 40),
+	BackgroundColor3 = Color3.fromRGB(55, 45, 15),
+	BackgroundTransparency = 0.1,
+	Font = FONT,
+	TextSize = 15,
+	TextColor3 = GOLD,
+	Text = "🏅 Conquistas (K)",
+	Parent = Hud.Gui,
+}, { corner(10), stroke(GOLD) })
+
+---------------------------------------------------------------------------
+-- Atualização
+
+local function refresh()
+	local unlocked = Achievements.ParseUnlocked(player:GetAttribute("Achievements"))
+	local equipped = player:GetAttribute("Title") or ""
+	local done = 0
+	for _, id in Achievements.Order do
+		local def = Achievements.List[id]
+		local row = rows[id]
+		local progress = math.min(Achievements.Progress(player, id), def.Goal)
+		local isUnlocked = unlocked[id] == true
+		if isUnlocked then
+			done += 1
+			progress = def.Goal
+		end
+		row.Fill.Size = UDim2.fromScale(progress / def.Goal, 1)
+		row.BarText.Text = ("%d / %d"):format(math.floor(progress), def.Goal)
+		row.Frame.BackgroundColor3 = if isUnlocked then Color3.fromRGB(34, 34, 48) else Color3.fromRGB(24, 24, 34)
+		row.Status.Text = if isUnlocked then "✔ Desbloqueada" else "🔒 Bloqueada"
+		row.Status.TextColor3 = if isUnlocked then Color3.fromRGB(120, 255, 140) else Color3.fromRGB(150, 150, 170)
+
+		row.Button.Visible = isUnlocked and def.Title ~= nil
+		if row.Button.Visible then
+			local inUse = equipped == id
+			row.Button.Text = if inUse then "✔ Em uso" else "Usar título"
+			row.Button.BackgroundColor3 = if inUse then GREY else Color3.fromRGB(160, 120, 30)
+			row.Button.Active = not inUse
+			row.Button.AutoButtonColor = not inUse
+		end
+	end
+	header.Text = ("🏅 CONQUISTAS  (%d / %d)"):format(done, #Achievements.Order)
+
+	local title, color = Achievements.GetTitle(player)
+	if title then
+		currentTitle.Text = ("Título em uso: «%s»"):format(title)
+		currentTitle.TextColor3 = color or Color3.new(1, 1, 1)
+	else
+		currentTitle.Text = "Sem título. Desbloqueie conquistas para ganhar títulos!"
+		currentTitle.TextColor3 = Color3.fromRGB(170, 170, 190)
+	end
+	removeButton.Visible = title ~= nil
+end
+
+local watched = table.clone(Achievements.WatchAttributes)
+table.insert(watched, "Achievements")
+table.insert(watched, "Title")
+local queued = false
+for _, attribute in watched do
+	player:GetAttributeChangedSignal(attribute):Connect(function()
+		-- várias mudanças seguidas (ex.: ao entrar) viram uma atualização só
+		if not queued then
+			queued = true
+			task.defer(function()
+				queued = false
+				refresh()
+			end)
+		end
+	end)
+end
+refresh()
+
+closeButton.Activated:Connect(function()
+	window.Visible = false
+end)
+
+-- Ajusta o tamanho em telas pequenas (celular)
+local function rescale()
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	local viewport = camera.ViewportSize
+	local scale = math.min(1, (viewport.X - 20) / window.Size.X.Offset, (viewport.Y - 20) / window.Size.Y.Offset)
+	uiScale.Scale = math.max(0.3, scale)
+end
+rescale()
+if workspace.CurrentCamera then
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+end
+
+---------------------------------------------------------------------------
+-- API
+
+local onOpen: (() -> ())? = nil
+
+function AchievementMenu.SetVisible(visible: boolean)
+	window.Visible = visible
+	if visible and onOpen then
+		onOpen()
+	end
+end
+
+function AchievementMenu.IsVisible(): boolean
+	return window.Visible
+end
+
+function AchievementMenu.Toggle()
+	AchievementMenu.SetVisible(not window.Visible)
+end
+
+-- Chamado quando a tela abre (usado para fechar as outras)
+function AchievementMenu.OnOpen(callback: () -> ())
+	onOpen = callback
+end
+
+openButton.Activated:Connect(function()
+	Effects.Play("Clique")
+	AchievementMenu.Toggle()
+end)
+
+return AchievementMenu
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="35">
           <Properties>
             <string name="Name">Effects</string>
             <string name="Source"><![CDATA[-- Effects (cliente): toca os sons e treme a câmera quando o servidor manda.
@@ -5846,7 +6584,7 @@ return Effects
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="33">
+        <Item class="ModuleScript" referent="36">
           <Properties>
             <string name="Name">Hud</string>
             <string name="Source"><![CDATA[-- Hud: interface principal criada por código (barra de energia, nível, habilidades,
@@ -6314,7 +7052,7 @@ return Hud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="34">
+        <Item class="ModuleScript" referent="37">
           <Properties>
             <string name="Name">PoseAnimator</string>
             <string name="Source"><![CDATA[-- PoseAnimator: toca as animações de src/shared/Poses.luau girando as juntas (Motor6D)
@@ -6466,7 +7204,7 @@ return PoseAnimator
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="35">
+        <Item class="ModuleScript" referent="38">
           <Properties>
             <string name="Name">PowerMenu</string>
             <string name="Source"><![CDATA[-- PowerMenu: tela de PODERES com a roleta (girar) e a coleção (equipar).
@@ -7048,7 +7786,7 @@ return PowerMenu
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="36">
+        <Item class="ModuleScript" referent="39">
           <Properties>
             <string name="Name">QuestMenu</string>
             <string name="Source"><![CDATA[-- QuestMenu: tela das MISSÕES DIÁRIAS. Abre com M ou com o botão 📜.
@@ -7464,7 +8202,7 @@ return QuestMenu
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="37">
+        <Item class="ModuleScript" referent="40">
           <Properties>
             <string name="Name">ShopMenu</string>
             <string name="Source"><![CDATA[-- ShopMenu: tela da LOJA (Game Passes e pacotes de giros). Abre com L ou com o botão 🛒.
@@ -7805,7 +8543,7 @@ return ShopMenu
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="38">
+        <Item class="ModuleScript" referent="41">
           <Properties>
             <string name="Name">UI</string>
             <string name="Source"><![CDATA[-- UI: pequenos ajudantes para criar interface por código.
@@ -7846,12 +8584,12 @@ return UI
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="39">
+  <Item class="Workspace" referent="42">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="NeedsPivotMigration">false</bool>
     </Properties>
-    <Item class="Part" referent="40">
+    <Item class="Part" referent="43">
       <Properties>
         <string name="Name">Baseplate</string>
         <bool name="Anchored">true</bool>
@@ -7872,7 +8610,7 @@ return UI
         <token name="TopSurface">0</token>
       </Properties>
     </Item>
-    <Item class="SpawnLocation" referent="41">
+    <Item class="SpawnLocation" referent="44">
       <Properties>
         <string name="Name">SpawnLocation</string>
         <bool name="Anchored">true</bool>

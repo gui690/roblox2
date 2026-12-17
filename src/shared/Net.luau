@@ -13,6 +13,7 @@ local REMOTES = {
 	"Buy", -- cliente -> servidor: comprar na loja ("Pass" ou "Product", chave)
 	"Effect", -- servidor -> clientes: ("Sound", nome, posicao, tom) ou ("Shake", posicao, forca, raio)
 	"ClaimQuest", -- cliente -> servidor: resgatar a recompensa da missão (indice)
+	"EquipTitle", -- cliente -> servidor: usar o título de uma conquista (id, ou "" para tirar)
 	"ClaimQuestBonus", -- cliente -> servidor: resgatar o bônus de completar todas as missões do dia
 }
 

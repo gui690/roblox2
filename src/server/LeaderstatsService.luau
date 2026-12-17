@@ -5,6 +5,7 @@ local Players = game:GetService("Players")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Powers = require(Shared:WaitForChild("Powers"))
+local Achievements = require(Shared:WaitForChild("Achievements"))
 
 local DataService = require(script.Parent.DataService)
 
@@ -50,6 +51,11 @@ end
 local function updateTag(player: Player, billboard: BillboardGui)
 	local top = billboard:FindFirstChild("Topo") :: TextLabel
 	local bottom = billboard:FindFirstChild("Base") :: TextLabel
+	local titleLabel = billboard:FindFirstChild("Titulo") :: TextLabel
+	local title, titleColor = Achievements.GetTitle(player)
+	titleLabel.Visible = title ~= nil
+	titleLabel.Text = if title then "«" .. title .. "»" else ""
+	titleLabel.TextColor3 = titleColor or Color3.new(1, 1, 1)
 	local crown = if player:GetAttribute("Crown") then "👑 " else ""
 	local vip = player:GetAttribute("Pass_VIP") == true
 	top.Text = ("%s%sNv. %d"):format(crown, if vip then "[VIP] " else "", player:GetAttribute("Level") or 1)
@@ -75,8 +81,8 @@ local function addTag(player: Player, character: Model)
 	end
 	local billboard = Instance.new("BillboardGui")
 	billboard.Name = "Etiqueta"
-	billboard.Size = UDim2.fromOffset(220, 44)
-	billboard.StudsOffset = Vector3.new(0, 3.4, 0)
+	billboard.Size = UDim2.fromOffset(220, 60)
+	billboard.StudsOffset = Vector3.new(0, 3.9, 0)
 	billboard.MaxDistance = 90
 	billboard.Adornee = head :: BasePart
 
@@ -92,14 +98,15 @@ local function addTag(player: Player, character: Model)
 		l.Parent = billboard
 		return l
 	end
-	label("Topo", 0, 22)
-	label("Base", 22, 20)
+	label("Titulo", 0, 16) -- título da conquista escolhida
+	label("Topo", 16, 22)
+	label("Base", 38, 20)
 
 	updateTag(player, billboard)
 	billboard.Parent = head
 
 	local connections = {}
-	for _, attribute in { "Level", "Power", "Crown", "Awakened", "Pass_VIP" } do
+	for _, attribute in { "Level", "Power", "Crown", "Awakened", "Pass_VIP", "Title", "Achievements" } do
 		table.insert(
 			connections,
 			player:GetAttributeChangedSignal(attribute):Connect(function()

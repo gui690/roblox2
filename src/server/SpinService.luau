@@ -97,6 +97,7 @@ local function onSpin(player: Player)
 
 	SpinResult:FireClient(player, powerId, isNew, autoEquipped)
 	QuestService.Progress(player, "Spin", 1)
+	DataService.AddStat(player, "SpinsDone", 1)
 
 	-- Recompensas e anúncios depois da animação, para não estragar a surpresa
 	task.delay(SPIN_COOLDOWN, function()
