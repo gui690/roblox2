@@ -155,7 +155,8 @@ for i, id in Achievements.Order do
 		table.insert(reward, ("+%d giro%s"):format(def.Spins, if def.Spins == 1 then "" else "s"))
 	end
 	if def.Title then
-		table.insert(reward, ("título «%s»"):format(def.Title))
+		local auraText = if def.Tier == "Mítico" then " + aura e auréola ✨" elseif def.Tier == "Ouro" then " + brilho ✨" else ""
+		table.insert(reward, ("título «%s»%s"):format(def.Title, auraText))
 	end
 
 	local nameLabel = make("TextLabel", {
@@ -301,7 +302,9 @@ local function refresh()
 
 	local title, color = Achievements.GetTitle(player)
 	if title then
-		currentTitle.Text = ("Título em uso: «%s»"):format(title)
+		local aura = Achievements.GetAura(player)
+		local auraText = if aura and aura.Halo then "  ✨ com aura" elseif aura then "  ✨ com brilho" else ""
+		currentTitle.Text = ("Título em uso: «%s»%s"):format(title, auraText)
 		currentTitle.TextColor3 = color or Color3.new(1, 1, 1)
 	else
 		currentTitle.Text = "Sem título. Desbloqueie conquistas para ganhar títulos!"

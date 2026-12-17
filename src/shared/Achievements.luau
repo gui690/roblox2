@@ -7,6 +7,12 @@
 --   XP, Spins          -> recompensa ao desbloquear
 --   Title              -> (opcional) título que o jogador pode usar em cima da cabeça
 --   Tier               -> cor: "Bronze", "Prata", "Ouro" ou "Mítico"
+--   AuraTheme          -> (Míticos) tema das partículas da aura (ver PRESETS em VFX.luau)
+--   AuraColor          -> (opcional) cor da aura (padrão: cor do nível)
+--   Rainbow            -> (opcional) a aura troca entre as cores de todos os poderes
+--
+-- AURAS: usar um título Ouro dá um brilho dourado; um título Mítico dá aura completa
+-- com partículas, luz e uma auréola de orbes em cima da cabeça.
 local Shared = script.Parent
 local Powers = require(Shared:WaitForChild("Powers"))
 
@@ -17,6 +23,12 @@ Achievements.Tiers = {
 	Prata = Color3.fromRGB(200, 210, 225),
 	Ouro = Color3.fromRGB(255, 205, 60),
 	["Mítico"] = Color3.fromRGB(255, 90, 200),
+}
+
+-- Força da aura por nível (Bronze e Prata não têm aura)
+Achievements.Auras = {
+	Ouro = { Rate = 10, Light = 4, Halo = false },
+	["Mítico"] = { Rate = 28, Light = 8, Halo = true },
 }
 
 -- Como ler cada estatística a partir dos Attributes do jogador
@@ -79,7 +91,7 @@ Achievements.List = {
 	nivel5 = { Name = "Primeiros Passos", Description = "Chegue ao nível %d", Stat = "Level", Goal = 5, XP = 0, Spins = 2, Tier = "Bronze", Title = "Aprendiz" },
 	nivel15 = { Name = "Despertado", Description = "Chegue ao nível %d", Stat = "Level", Goal = 15, XP = 0, Spins = 4, Tier = "Prata", Title = "Veterano" },
 	nivel30 = { Name = "Ascensão", Description = "Chegue ao nível %d", Stat = "Level", Goal = 30, XP = 0, Spins = 8, Tier = "Ouro", Title = "Mestre dos Poderes" },
-	nivel50 = { Name = "Além do Limite", Description = "Chegue ao nível %d", Stat = "Level", Goal = 50, XP = 0, Spins = 15, Tier = "Mítico", Title = "Lenda Viva" },
+	nivel50 = { Name = "Além do Limite", Description = "Chegue ao nível %d", Stat = "Level", Goal = 50, XP = 0, Spins = 15, Tier = "Mítico", Title = "Lenda Viva", AuraTheme = "Estrela", AuraColor = Color3.fromRGB(255, 230, 140) },
 
 	-- Abates
 	abates50 = { Name = "Caçador", Description = "Derrote %d inimigos ou jogadores", Stat = "Kills", Goal = 50, XP = 300, Spins = 1, Tier = "Bronze" },
@@ -89,17 +101,17 @@ Achievements.List = {
 	-- Chefe
 	chefe1 = { Name = "Desafiante", Description = "Ajude a derrotar o chefe %d vez", Stat = "BossKills", Goal = 1, XP = 500, Spins = 2, Tier = "Bronze" },
 	chefe10 = { Name = "Caçador de Chefes", Description = "Ajude a derrotar o chefe %d vezes", Stat = "BossKills", Goal = 10, XP = 1500, Spins = 5, Tier = "Prata", Title = "Caçador de Chefes" },
-	chefe50 = { Name = "Pesadelo do Abismo", Description = "Ajude a derrotar o chefe %d vezes", Stat = "BossKills", Goal = 50, XP = 5000, Spins = 12, Tier = "Mítico", Title = "Pesadelo do Abismo" },
+	chefe50 = { Name = "Pesadelo do Abismo", Description = "Ajude a derrotar o chefe %d vezes", Stat = "BossKills", Goal = 50, XP = 5000, Spins = 12, Tier = "Mítico", Title = "Pesadelo do Abismo", AuraTheme = "Sombra", AuraColor = Color3.fromRGB(200, 40, 90) },
 
 	-- Arena PvP
 	arena10 = { Name = "Gladiador", Description = "Derrote %d jogadores na Arena", Stat = "PvPKills", Goal = 10, XP = 500, Spins = 2, Tier = "Bronze", Title = "Gladiador" },
 	arena100 = { Name = "Campeão da Arena", Description = "Derrote %d jogadores na Arena", Stat = "PvPKills", Goal = 100, XP = 3000, Spins = 8, Tier = "Ouro", Title = "Campeão da Arena" },
 	sequencia5 = { Name = "Imparável", Description = "Faça %d abates seguidos na Arena", Stat = "BestStreak", Goal = 5, XP = 800, Spins = 3, Tier = "Prata", Title = "Imparável" },
-	sequencia10 = { Name = "Intocável", Description = "Faça %d abates seguidos na Arena", Stat = "BestStreak", Goal = 10, XP = 2500, Spins = 6, Tier = "Mítico", Title = "Intocável" },
+	sequencia10 = { Name = "Intocável", Description = "Faça %d abates seguidos na Arena", Stat = "BestStreak", Goal = 10, XP = 2500, Spins = 6, Tier = "Mítico", Title = "Intocável", AuraTheme = "Raio", AuraColor = Color3.fromRGB(90, 200, 255) },
 
 	-- Coleção
 	colecao6 = { Name = "Colecionador", Description = "Tenha %d poderes diferentes", Stat = "Collection", Goal = 6, XP = 600, Spins = 3, Tier = "Prata", Title = "Colecionador" },
-	colecaoTotal = { Name = "Mestre Elemental", Description = "Tenha todos os %d poderes", Stat = "Collection", Goal = #Powers.Order, XP = 5000, Spins = 10, Tier = "Mítico", Title = "Mestre Elemental" },
+	colecaoTotal = { Name = "Mestre Elemental", Description = "Tenha todos os %d poderes", Stat = "Collection", Goal = #Powers.Order, XP = 5000, Spins = 10, Tier = "Mítico", Title = "Mestre Elemental", AuraTheme = "Estrela", Rainbow = true },
 	lendario1 = { Name = "Escolhido", Description = "Consiga um poder Lendário", Stat = "Legendaries", Goal = 1, XP = 1000, Spins = 0, Tier = "Ouro", Title = "Escolhido pelas Estrelas" },
 
 	-- Roleta
@@ -157,6 +169,43 @@ function Achievements.GetTitle(player: Player): (string?, Color3?)
 		return nil, nil
 	end
 	return def.Title, Achievements.Tiers[def.Tier]
+end
+
+export type Aura = {
+	Theme: string,
+	Color: Color3,
+	Rate: number,
+	Light: number,
+	Halo: boolean,
+	Rainbow: { Color3 }?,
+}
+
+-- Aura do título em uso, ou nil (sem título, ou título Bronze/Prata)
+function Achievements.GetAura(player: Player): Aura?
+	local title = Achievements.GetTitle(player)
+	if not title then
+		return nil
+	end
+	local def = Achievements.List[player:GetAttribute("Title")]
+	local strength = Achievements.Auras[def.Tier]
+	if not strength then
+		return nil
+	end
+	local rainbow: { Color3 }? = nil
+	if def.Rainbow then
+		rainbow = {}
+		for _, id in Powers.Order do
+			table.insert(rainbow :: { Color3 }, Powers.List[id].Color)
+		end
+	end
+	return {
+		Theme = def.AuraTheme or "Estrela",
+		Color = def.AuraColor or Achievements.Tiers[def.Tier],
+		Rate = strength.Rate,
+		Light = strength.Light,
+		Halo = strength.Halo,
+		Rainbow = rainbow,
+	}
 end
 
 return Achievements

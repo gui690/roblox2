@@ -235,12 +235,17 @@ Aperte **K** ou o botão **🏅 Conquistas**. São **21 conquistas** em 4 nívei
   para o servidor inteiro.
 - **Títulos:** clique em **Usar título** e ele aparece em cima da sua cabeça, na cor da conquista
   (ex.: «Caçador de Chefes»). Dá para trocar ou tirar quando quiser.
+- **Auras:** títulos de **Ouro** dão um brilho dourado em volta do personagem. Títulos **Míticos**
+  dão aura completa com partículas, luz e uma **auréola de orbes** em cima da cabeça:
+  - «Lenda Viva»: estrelas douradas · «Pesadelo do Abismo»: sombras carmesim
+  - «Intocável»: faíscas azuis · «Mestre Elemental»: aura que alterna as cores de todos os poderes
 - Quem já jogava antes recebe na hora as conquistas que já tinha cumprido, com as recompensas.
 - Conquistas, título e os contadores novos (giros feitos, missões completas, melhor sequência na
   arena) ficam salvos.
 
 Para criar uma conquista, copie uma linha de **`src/shared/Achievements.luau`**, mude o nome,
-a meta e a recompensa, e coloque o id em `Achievements.Order`. Para contar algo novo, crie um
+a meta e a recompensa, e coloque o id em `Achievements.Order`. Em conquistas Míticas, `AuraTheme`
+e `AuraColor` escolhem o visual da aura (e `Rainbow = true` faz ela mudar de cor). Para contar algo novo, crie um
 contador em `COUNTERS` (`DataService`) e uma função em `Achievements.Stats`.
 
 ## Sons e partículas
@@ -285,7 +290,7 @@ src/
     ShopService      ← loja: Game Passes, compra de giros e regras do Roblox
     QuestService     ← missões diárias: sorteio do dia, progresso, resgate e sequência
     ZoneService      ← zona segura (cura) e arena PvP (abates, sequências, anúncios)
-    AchievementService ← desbloqueia conquistas, dá recompensas e troca o título
+    AchievementService ← desbloqueia conquistas, dá recompensas, troca o título e a aura
     DummyService     ← bonecos de treino
     EnemyConfig      ← TODA a configuração de inimigos e do chefão (vida, dano, XP...)
     EnemyService     ← inteligência dos inimigos do acampamento
@@ -320,5 +325,5 @@ Para um comportamento totalmente novo, crie uma função com esse nome em `src/s
 
 ## Ideias para os próximos passos
 - Missão diária de arena e modo "Rei da Arena" com recompensa a cada minuto no topo
-- Títulos com efeito visual (aura colorida) para as conquistas Míticas
+- Opção nas configurações para esconder as auras dos outros jogadores
 - Segundo chefão

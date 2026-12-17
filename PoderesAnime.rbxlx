@@ -36,6 +36,12 @@
 --   XP, Spins          -> recompensa ao desbloquear
 --   Title              -> (opcional) título que o jogador pode usar em cima da cabeça
 --   Tier               -> cor: "Bronze", "Prata", "Ouro" ou "Mítico"
+--   AuraTheme          -> (Míticos) tema das partículas da aura (ver PRESETS em VFX.luau)
+--   AuraColor          -> (opcional) cor da aura (padrão: cor do nível)
+--   Rainbow            -> (opcional) a aura troca entre as cores de todos os poderes
+--
+-- AURAS: usar um título Ouro dá um brilho dourado; um título Mítico dá aura completa
+-- com partículas, luz e uma auréola de orbes em cima da cabeça.
 local Shared = script.Parent
 local Powers = require(Shared:WaitForChild("Powers"))
 
@@ -46,6 +52,12 @@ Achievements.Tiers = {
 	Prata = Color3.fromRGB(200, 210, 225),
 	Ouro = Color3.fromRGB(255, 205, 60),
 	["Mítico"] = Color3.fromRGB(255, 90, 200),
+}
+
+-- Força da aura por nível (Bronze e Prata não têm aura)
+Achievements.Auras = {
+	Ouro = { Rate = 10, Light = 4, Halo = false },
+	["Mítico"] = { Rate = 28, Light = 8, Halo = true },
 }
 
 -- Como ler cada estatística a partir dos Attributes do jogador
@@ -108,7 +120,7 @@ Achievements.List = {
 	nivel5 = { Name = "Primeiros Passos", Description = "Chegue ao nível %d", Stat = "Level", Goal = 5, XP = 0, Spins = 2, Tier = "Bronze", Title = "Aprendiz" },
 	nivel15 = { Name = "Despertado", Description = "Chegue ao nível %d", Stat = "Level", Goal = 15, XP = 0, Spins = 4, Tier = "Prata", Title = "Veterano" },
 	nivel30 = { Name = "Ascensão", Description = "Chegue ao nível %d", Stat = "Level", Goal = 30, XP = 0, Spins = 8, Tier = "Ouro", Title = "Mestre dos Poderes" },
-	nivel50 = { Name = "Além do Limite", Description = "Chegue ao nível %d", Stat = "Level", Goal = 50, XP = 0, Spins = 15, Tier = "Mítico", Title = "Lenda Viva" },
+	nivel50 = { Name = "Além do Limite", Description = "Chegue ao nível %d", Stat = "Level", Goal = 50, XP = 0, Spins = 15, Tier = "Mítico", Title = "Lenda Viva", AuraTheme = "Estrela", AuraColor = Color3.fromRGB(255, 230, 140) },
 
 	-- Abates
 	abates50 = { Name = "Caçador", Description = "Derrote %d inimigos ou jogadores", Stat = "Kills", Goal = 50, XP = 300, Spins = 1, Tier = "Bronze" },
@@ -118,17 +130,17 @@ Achievements.List = {
 	-- Chefe
 	chefe1 = { Name = "Desafiante", Description = "Ajude a derrotar o chefe %d vez", Stat = "BossKills", Goal = 1, XP = 500, Spins = 2, Tier = "Bronze" },
 	chefe10 = { Name = "Caçador de Chefes", Description = "Ajude a derrotar o chefe %d vezes", Stat = "BossKills", Goal = 10, XP = 1500, Spins = 5, Tier = "Prata", Title = "Caçador de Chefes" },
-	chefe50 = { Name = "Pesadelo do Abismo", Description = "Ajude a derrotar o chefe %d vezes", Stat = "BossKills", Goal = 50, XP = 5000, Spins = 12, Tier = "Mítico", Title = "Pesadelo do Abismo" },
+	chefe50 = { Name = "Pesadelo do Abismo", Description = "Ajude a derrotar o chefe %d vezes", Stat = "BossKills", Goal = 50, XP = 5000, Spins = 12, Tier = "Mítico", Title = "Pesadelo do Abismo", AuraTheme = "Sombra", AuraColor = Color3.fromRGB(200, 40, 90) },
 
 	-- Arena PvP
 	arena10 = { Name = "Gladiador", Description = "Derrote %d jogadores na Arena", Stat = "PvPKills", Goal = 10, XP = 500, Spins = 2, Tier = "Bronze", Title = "Gladiador" },
 	arena100 = { Name = "Campeão da Arena", Description = "Derrote %d jogadores na Arena", Stat = "PvPKills", Goal = 100, XP = 3000, Spins = 8, Tier = "Ouro", Title = "Campeão da Arena" },
 	sequencia5 = { Name = "Imparável", Description = "Faça %d abates seguidos na Arena", Stat = "BestStreak", Goal = 5, XP = 800, Spins = 3, Tier = "Prata", Title = "Imparável" },
-	sequencia10 = { Name = "Intocável", Description = "Faça %d abates seguidos na Arena", Stat = "BestStreak", Goal = 10, XP = 2500, Spins = 6, Tier = "Mítico", Title = "Intocável" },
+	sequencia10 = { Name = "Intocável", Description = "Faça %d abates seguidos na Arena", Stat = "BestStreak", Goal = 10, XP = 2500, Spins = 6, Tier = "Mítico", Title = "Intocável", AuraTheme = "Raio", AuraColor = Color3.fromRGB(90, 200, 255) },
 
 	-- Coleção
 	colecao6 = { Name = "Colecionador", Description = "Tenha %d poderes diferentes", Stat = "Collection", Goal = 6, XP = 600, Spins = 3, Tier = "Prata", Title = "Colecionador" },
-	colecaoTotal = { Name = "Mestre Elemental", Description = "Tenha todos os %d poderes", Stat = "Collection", Goal = #Powers.Order, XP = 5000, Spins = 10, Tier = "Mítico", Title = "Mestre Elemental" },
+	colecaoTotal = { Name = "Mestre Elemental", Description = "Tenha todos os %d poderes", Stat = "Collection", Goal = #Powers.Order, XP = 5000, Spins = 10, Tier = "Mítico", Title = "Mestre Elemental", AuraTheme = "Estrela", Rainbow = true },
 	lendario1 = { Name = "Escolhido", Description = "Consiga um poder Lendário", Stat = "Legendaries", Goal = 1, XP = 1000, Spins = 0, Tier = "Ouro", Title = "Escolhido pelas Estrelas" },
 
 	-- Roleta
@@ -186,6 +198,43 @@ function Achievements.GetTitle(player: Player): (string?, Color3?)
 		return nil, nil
 	end
 	return def.Title, Achievements.Tiers[def.Tier]
+end
+
+export type Aura = {
+	Theme: string,
+	Color: Color3,
+	Rate: number,
+	Light: number,
+	Halo: boolean,
+	Rainbow: { Color3 }?,
+}
+
+-- Aura do título em uso, ou nil (sem título, ou título Bronze/Prata)
+function Achievements.GetAura(player: Player): Aura?
+	local title = Achievements.GetTitle(player)
+	if not title then
+		return nil
+	end
+	local def = Achievements.List[player:GetAttribute("Title")]
+	local strength = Achievements.Auras[def.Tier]
+	if not strength then
+		return nil
+	end
+	local rainbow: { Color3 }? = nil
+	if def.Rainbow then
+		rainbow = {}
+		for _, id in Powers.Order do
+			table.insert(rainbow :: { Color3 }, Powers.List[id].Color)
+		end
+	end
+	return {
+		Theme = def.AuraTheme or "Estrela",
+		Color = def.AuraColor or Achievements.Tiers[def.Tier],
+		Rate = strength.Rate,
+		Light = strength.Light,
+		Halo = strength.Halo,
+		Rainbow = rainbow,
+	}
 end
 
 return Achievements
@@ -1993,6 +2042,7 @@ return Abilities
           <string name="Source"><![CDATA[-- AchievementService: desbloqueia conquistas, entrega recompensas e troca o título.
 -- Confere sempre que um Attribute de Achievements.WatchAttributes muda (nível, abates...).
 -- Jogadores antigos que já passaram das metas recebem tudo ao entrar.
+-- Também coloca a AURA dos títulos Ouro e Míticos no personagem.
 local Players = game:GetService("Players")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
@@ -2007,6 +2057,20 @@ local AchievementService = {}
 local Notify = Net.Get("Notify")
 local pending: { [Player]: boolean } = {}
 local lastEquip: { [Player]: number } = {}
+local auraCleanup: { [Player]: () -> () } = {}
+
+-- Coloca (ou tira) a aura do título em uso no personagem atual
+local function refreshAura(player: Player)
+	if auraCleanup[player] then
+		auraCleanup[player]()
+		auraCleanup[player] = nil
+	end
+	local character = player.Character
+	local aura = Achievements.GetAura(player)
+	if aura and character and character:FindFirstChild("HumanoidRootPart") then
+		auraCleanup[player] = VFX.AttachTitleAura(character, aura)
+	end
+end
 
 local function check(player: Player)
 	if not player.Parent or not DataService.IsLoaded(player) then
@@ -2111,6 +2175,14 @@ function AchievementService.Start()
 	Net.Get("EquipTitle").OnServerEvent:Connect(onEquipTitle)
 
 	local function setup(player: Player)
+		player:GetAttributeChangedSignal("Title"):Connect(function()
+			refreshAura(player)
+		end)
+		player.CharacterAdded:Connect(function(character)
+			character:WaitForChild("HumanoidRootPart", 10)
+			character:WaitForChild("Head", 10)
+			refreshAura(player)
+		end)
 		for _, attribute in Achievements.WatchAttributes do
 			player:GetAttributeChangedSignal(attribute):Connect(function()
 				schedule(player)
@@ -2118,6 +2190,7 @@ function AchievementService.Start()
 		end
 		if DataService.WaitForLoad(player) then
 			schedule(player)
+			refreshAura(player)
 		end
 	end
 	Players.PlayerAdded:Connect(setup)
@@ -2127,6 +2200,10 @@ function AchievementService.Start()
 	Players.PlayerRemoving:Connect(function(player)
 		pending[player] = nil
 		lastEquip[player] = nil
+		if auraCleanup[player] then
+			auraCleanup[player]()
+			auraCleanup[player] = nil
+		end
 	end)
 end
 
@@ -5704,6 +5781,134 @@ function VFX.AttachSphere(root: BasePart, color: Color3, diameter: number): Part
 	return p
 end
 
+-- Aura de TÍTULO (conquistas Ouro e Míticas): partículas em volta do corpo, luz e,
+-- se Halo, uma auréola de orbes brilhantes em cima da cabeça. Se Rainbow, as cores vão trocando.
+-- Retorna uma função que remove tudo.
+function VFX.AttachTitleAura(
+	character: Model,
+	aura: { Theme: string, Color: Color3, Rate: number, Light: number, Halo: boolean, Rainbow: { Color3 }? }
+): () -> ()
+	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local head = character:FindFirstChild("Head") :: BasePart?
+	if not root then
+		return function() end
+	end
+	local created: { Instance } = {}
+	local emitters: { ParticleEmitter } = {}
+
+	-- Partículas saindo do corpo inteiro (forma de caixa em volta do personagem)
+	local body = newPart()
+	body.Name = "AuraTitulo"
+	body.Anchored = false
+	body.Massless = true
+	body.Transparency = 1
+	body.Size = Vector3.new(3, 5, 2)
+	body.CFrame = root.CFrame
+	local bodyWeld = Instance.new("WeldConstraint")
+	bodyWeld.Part0 = root
+	bodyWeld.Part1 = body
+	bodyWeld.Parent = body
+	body.Parent = character
+	table.insert(created, body)
+
+	local main = Instance.new("ParticleEmitter")
+	configure(main, aura.Theme, aura.Color)
+	main.Shape = Enum.ParticleEmitterShape.Box
+	main.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+	main.Rate = aura.Rate
+	main.Speed = NumberRange.new(1, 3)
+	main.Lifetime = NumberRange.new(0.6, 1.2)
+	main.Size = NumberSequence.new(0.6, 0)
+	main.EmissionDirection = Enum.NormalId.Top
+	main.Acceleration = Vector3.new(0, 4, 0)
+	main.SpreadAngle = Vector2.new(15, 15)
+	main.Parent = body
+	table.insert(emitters, main)
+
+	local light = Instance.new("PointLight")
+	light.Color = aura.Color
+	light.Range = aura.Light * 1.5
+	light.Brightness = 1.5
+	light.Parent = body
+
+	-- Auréola: anel de orbes em cima da cabeça
+	if aura.Halo and head then
+		local halo = newPart()
+		halo.Name = "Aureola"
+		halo.Anchored = false
+		halo.Massless = true
+		halo.Transparency = 1
+		halo.Size = Vector3.new(0.2, 0.2, 0.2)
+		halo.CFrame = head.CFrame * CFrame.new(0, head.Size.Y / 2 + 1, 0)
+		halo.Parent = character
+		table.insert(created, halo)
+
+		local orbs = 8
+		for i = 1, orbs do
+			local angle = (i / orbs) * math.pi * 2
+			local orb = newPart(Enum.PartType.Ball)
+			orb.Anchored = false
+			orb.Massless = true
+			orb.Color = aura.Color
+			orb.Size = Vector3.one * 0.35
+			orb.CFrame = halo.CFrame * CFrame.new(math.cos(angle) * 1.1, 0, math.sin(angle) * 1.1)
+			local orbWeld = Instance.new("WeldConstraint")
+			orbWeld.Part0 = halo
+			orbWeld.Part1 = orb
+			orbWeld.Parent = orb
+			orb.Parent = halo
+		end
+
+		local haloWeld = Instance.new("WeldConstraint")
+		haloWeld.Part0 = head
+		haloWeld.Part1 = halo
+		haloWeld.Parent = halo
+
+		local sparkle = Instance.new("ParticleEmitter")
+		configure(sparkle, "Estrela", aura.Color)
+		sparkle.Rate = 6
+		sparkle.Speed = NumberRange.new(0.5, 1.5)
+		sparkle.Size = NumberSequence.new(0.4, 0)
+		sparkle.Parent = halo
+		table.insert(emitters, sparkle)
+	end
+
+	-- Arco-íris: troca a cor aos poucos
+	local alive = true
+	if aura.Rainbow and #aura.Rainbow > 0 then
+		local colors = aura.Rainbow
+		task.spawn(function()
+			local index = 1
+			while alive and body.Parent do
+				index = index % #colors + 1
+				local color = colors[index]
+				for _, emitter in emitters do
+					emitter.Color = ColorSequence.new(Color3.new(1, 1, 1), color)
+				end
+				light.Color = color
+				if aura.Halo then
+					local halo = character:FindFirstChild("Aureola")
+					if halo then
+						for _, orb in halo:GetChildren() do
+							if orb:IsA("BasePart") then
+								orb.Color = color
+							end
+						end
+					end
+				end
+				task.wait(0.6)
+			end
+		end)
+	end
+
+	return function()
+		alive = false
+		for _, item in created do
+			item:Destroy()
+		end
+	end
+end
+
 -- Aura do Despertar: brilho + partículas. Retorna uma função que remove tudo.
 function VFX.AttachAura(character: Model, color: Color3, theme: string?): () -> ()
 	local root = character:FindFirstChild("HumanoidRootPart")
@@ -6174,7 +6379,8 @@ for i, id in Achievements.Order do
 		table.insert(reward, ("+%d giro%s"):format(def.Spins, if def.Spins == 1 then "" else "s"))
 	end
 	if def.Title then
-		table.insert(reward, ("título «%s»"):format(def.Title))
+		local auraText = if def.Tier == "Mítico" then " + aura e auréola ✨" elseif def.Tier == "Ouro" then " + brilho ✨" else ""
+		table.insert(reward, ("título «%s»%s"):format(def.Title, auraText))
 	end
 
 	local nameLabel = make("TextLabel", {
@@ -6320,7 +6526,9 @@ local function refresh()
 
 	local title, color = Achievements.GetTitle(player)
 	if title then
-		currentTitle.Text = ("Título em uso: «%s»"):format(title)
+		local aura = Achievements.GetAura(player)
+		local auraText = if aura and aura.Halo then "  ✨ com aura" elseif aura then "  ✨ com brilho" else ""
+		currentTitle.Text = ("Título em uso: «%s»%s"):format(title, auraText)
 		currentTitle.TextColor3 = color or Color3.new(1, 1, 1)
 	else
 		currentTitle.Text = "Sem título. Desbloqueie conquistas para ganhar títulos!"

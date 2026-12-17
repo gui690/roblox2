@@ -473,6 +473,134 @@ function VFX.AttachSphere(root: BasePart, color: Color3, diameter: number): Part
 	return p
 end
 
+-- Aura de TÍTULO (conquistas Ouro e Míticas): partículas em volta do corpo, luz e,
+-- se Halo, uma auréola de orbes brilhantes em cima da cabeça. Se Rainbow, as cores vão trocando.
+-- Retorna uma função que remove tudo.
+function VFX.AttachTitleAura(
+	character: Model,
+	aura: { Theme: string, Color: Color3, Rate: number, Light: number, Halo: boolean, Rainbow: { Color3 }? }
+): () -> ()
+	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local head = character:FindFirstChild("Head") :: BasePart?
+	if not root then
+		return function() end
+	end
+	local created: { Instance } = {}
+	local emitters: { ParticleEmitter } = {}
+
+	-- Partículas saindo do corpo inteiro (forma de caixa em volta do personagem)
+	local body = newPart()
+	body.Name = "AuraTitulo"
+	body.Anchored = false
+	body.Massless = true
+	body.Transparency = 1
+	body.Size = Vector3.new(3, 5, 2)
+	body.CFrame = root.CFrame
+	local bodyWeld = Instance.new("WeldConstraint")
+	bodyWeld.Part0 = root
+	bodyWeld.Part1 = body
+	bodyWeld.Parent = body
+	body.Parent = character
+	table.insert(created, body)
+
+	local main = Instance.new("ParticleEmitter")
+	configure(main, aura.Theme, aura.Color)
+	main.Shape = Enum.ParticleEmitterShape.Box
+	main.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+	main.Rate = aura.Rate
+	main.Speed = NumberRange.new(1, 3)
+	main.Lifetime = NumberRange.new(0.6, 1.2)
+	main.Size = NumberSequence.new(0.6, 0)
+	main.EmissionDirection = Enum.NormalId.Top
+	main.Acceleration = Vector3.new(0, 4, 0)
+	main.SpreadAngle = Vector2.new(15, 15)
+	main.Parent = body
+	table.insert(emitters, main)
+
+	local light = Instance.new("PointLight")
+	light.Color = aura.Color
+	light.Range = aura.Light * 1.5
+	light.Brightness = 1.5
+	light.Parent = body
+
+	-- Auréola: anel de orbes em cima da cabeça
+	if aura.Halo and head then
+		local halo = newPart()
+		halo.Name = "Aureola"
+		halo.Anchored = false
+		halo.Massless = true
+		halo.Transparency = 1
+		halo.Size = Vector3.new(0.2, 0.2, 0.2)
+		halo.CFrame = head.CFrame * CFrame.new(0, head.Size.Y / 2 + 1, 0)
+		halo.Parent = character
+		table.insert(created, halo)
+
+		local orbs = 8
+		for i = 1, orbs do
+			local angle = (i / orbs) * math.pi * 2
+			local orb = newPart(Enum.PartType.Ball)
+			orb.Anchored = false
+			orb.Massless = true
+			orb.Color = aura.Color
+			orb.Size = Vector3.one * 0.35
+			orb.CFrame = halo.CFrame * CFrame.new(math.cos(angle) * 1.1, 0, math.sin(angle) * 1.1)
+			local orbWeld = Instance.new("WeldConstraint")
+			orbWeld.Part0 = halo
+			orbWeld.Part1 = orb
+			orbWeld.Parent = orb
+			orb.Parent = halo
+		end
+
+		local haloWeld = Instance.new("WeldConstraint")
+		haloWeld.Part0 = head
+		haloWeld.Part1 = halo
+		haloWeld.Parent = halo
+
+		local sparkle = Instance.new("ParticleEmitter")
+		configure(sparkle, "Estrela", aura.Color)
+		sparkle.Rate = 6
+		sparkle.Speed = NumberRange.new(0.5, 1.5)
+		sparkle.Size = NumberSequence.new(0.4, 0)
+		sparkle.Parent = halo
+		table.insert(emitters, sparkle)
+	end
+
+	-- Arco-íris: troca a cor aos poucos
+	local alive = true
+	if aura.Rainbow and #aura.Rainbow > 0 then
+		local colors = aura.Rainbow
+		task.spawn(function()
+			local index = 1
+			while alive and body.Parent do
+				index = index % #colors + 1
+				local color = colors[index]
+				for _, emitter in emitters do
+					emitter.Color = ColorSequence.new(Color3.new(1, 1, 1), color)
+				end
+				light.Color = color
+				if aura.Halo then
+					local halo = character:FindFirstChild("Aureola")
+					if halo then
+						for _, orb in halo:GetChildren() do
+							if orb:IsA("BasePart") then
+								orb.Color = color
+							end
+						end
+					end
+				end
+				task.wait(0.6)
+			end
+		end)
+	end
+
+	return function()
+		alive = false
+		for _, item in created do
+			item:Destroy()
+		end
+	end
+end
+
 -- Aura do Despertar: brilho + partículas. Retorna uma função que remove tudo.
 function VFX.AttachAura(character: Model, color: Color3, theme: string?): () -> ()
 	local root = character:FindFirstChild("HumanoidRootPart")

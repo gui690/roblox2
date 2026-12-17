@@ -1,6 +1,7 @@
 -- AchievementService: desbloqueia conquistas, entrega recompensas e troca o título.
 -- Confere sempre que um Attribute de Achievements.WatchAttributes muda (nível, abates...).
 -- Jogadores antigos que já passaram das metas recebem tudo ao entrar.
+-- Também coloca a AURA dos títulos Ouro e Míticos no personagem.
 local Players = game:GetService("Players")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
@@ -15,6 +16,20 @@ local AchievementService = {}
 local Notify = Net.Get("Notify")
 local pending: { [Player]: boolean } = {}
 local lastEquip: { [Player]: number } = {}
+local auraCleanup: { [Player]: () -> () } = {}
+
+-- Coloca (ou tira) a aura do título em uso no personagem atual
+local function refreshAura(player: Player)
+	if auraCleanup[player] then
+		auraCleanup[player]()
+		auraCleanup[player] = nil
+	end
+	local character = player.Character
+	local aura = Achievements.GetAura(player)
+	if aura and character and character:FindFirstChild("HumanoidRootPart") then
+		auraCleanup[player] = VFX.AttachTitleAura(character, aura)
+	end
+end
 
 local function check(player: Player)
 	if not player.Parent or not DataService.IsLoaded(player) then
@@ -119,6 +134,14 @@ function AchievementService.Start()
 	Net.Get("EquipTitle").OnServerEvent:Connect(onEquipTitle)
 
 	local function setup(player: Player)
+		player:GetAttributeChangedSignal("Title"):Connect(function()
+			refreshAura(player)
+		end)
+		player.CharacterAdded:Connect(function(character)
+			character:WaitForChild("HumanoidRootPart", 10)
+			character:WaitForChild("Head", 10)
+			refreshAura(player)
+		end)
 		for _, attribute in Achievements.WatchAttributes do
 			player:GetAttributeChangedSignal(attribute):Connect(function()
 				schedule(player)
@@ -126,6 +149,7 @@ function AchievementService.Start()
 		end
 		if DataService.WaitForLoad(player) then
 			schedule(player)
+			refreshAura(player)
 		end
 	end
 	Players.PlayerAdded:Connect(setup)
@@ -135,6 +159,10 @@ function AchievementService.Start()
 	Players.PlayerRemoving:Connect(function(player)
 		pending[player] = nil
 		lastEquip[player] = nil
+		if auraCleanup[player] then
+			auraCleanup[player]()
+			auraCleanup[player] = nil
+		end
 	end)
 end
 
