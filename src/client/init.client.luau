@@ -12,6 +12,8 @@ local PowerMenu = require(script:WaitForChild("PowerMenu"))
 local ShopMenu = require(script:WaitForChild("ShopMenu"))
 local QuestMenu = require(script:WaitForChild("QuestMenu"))
 local AchievementMenu = require(script:WaitForChild("AchievementMenu"))
+local OptionsMenu = require(script:WaitForChild("OptionsMenu"))
+require(script:WaitForChild("AuraFilter")) -- esconde auras conforme as opções
 
 local player = Players.LocalPlayer
 
@@ -47,7 +49,7 @@ local function getAimPosition(): Vector3
 end
 
 local function useKey(key: string)
-	if PowerMenu.IsVisible() or ShopMenu.IsVisible() or QuestMenu.IsVisible() or AchievementMenu.IsVisible() then
+	if PowerMenu.IsVisible() or ShopMenu.IsVisible() or QuestMenu.IsVisible() or AchievementMenu.IsVisible() or OptionsMenu.IsVisible() then
 		return
 	end
 	if key == Powers.Awakening.Key then
@@ -62,7 +64,7 @@ local function useKey(key: string)
 end
 
 -- Abrir uma tela fecha as outras
-local menus = { PowerMenu, ShopMenu, QuestMenu, AchievementMenu }
+local menus = { PowerMenu, ShopMenu, QuestMenu, AchievementMenu, OptionsMenu }
 local function closeOthers(keep: any)
 	for _, menu in menus do
 		if menu ~= keep then
@@ -84,6 +86,9 @@ QuestMenu.OnOpen(function()
 end)
 AchievementMenu.OnOpen(function()
 	closeOthers(AchievementMenu)
+end)
+OptionsMenu.OnOpen(function()
+	closeOthers(OptionsMenu)
 end)
 PowerMenu.OnShopRequested(function()
 	ShopMenu.SetVisible(true)
@@ -113,6 +118,10 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 	end
 	if input.KeyCode == Enum.KeyCode.K then
 		AchievementMenu.Toggle()
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.N then
+		OptionsMenu.Toggle()
 		return
 	end
 	local key = keyMap[input.KeyCode]

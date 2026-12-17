@@ -32,6 +32,7 @@ Para gerar o `.rbxlx` de novo depois de mudar o código: `rojo build -o PoderesA
 | **L** | Abrir/fechar a Loja |
 | **M** | Abrir/fechar as Missões diárias |
 | **K** | Abrir/fechar as Conquistas e títulos |
+| **N** | Abrir/fechar as Opções |
 
 No celular, toque nos botões da barra de baixo (a mira é o centro da tela).
 
@@ -248,6 +249,20 @@ a meta e a recompensa, e coloque o id em `Achievements.Order`. Em conquistas Mí
 e `AuraColor` escolhem o visual da aura (e `Rainbow = true` faz ela mudar de cor). Para contar algo novo, crie um
 contador em `COUNTERS` (`DataService`) e uma função em `Achievements.Stats`.
 
+## Opções
+
+Aperte **N** ou o botão **⚙ Opções**. Cada opção é um interruptor, e a escolha fica salva na sua conta:
+
+| Opção | O que faz |
+|---|---|
+| Esconder auras dos outros jogadores | Brilhos e auréolas de títulos dos outros somem da **sua** tela |
+| Esconder a minha aura (só para mim) | Você deixa de ver a sua aura, mas os outros continuam vendo |
+| Desligar tremor de câmera | Explosões e ataques fortes não balançam mais a tela |
+
+As opções só mudam o que você vê: não mudam nada para os outros jogadores.
+Para criar uma opção nova, adicione em **`src/shared/Options.luau`** e leia com
+`Options.Get(player, "SuaOpcao")` no cliente.
+
 ## Sons e partículas
 
 - Cada poder tem um **tema** de partículas (`Theme` em `Powers.luau`): Fogo, Raio, Gelo, Vento,
@@ -274,6 +289,7 @@ src/
     Shop.luau        ← Game Passes e pacotes de giros (coloque os IDs aqui)
     Quests.luau      ← missões diárias: tipos, metas e recompensas
     Achievements.luau ← conquistas, metas, recompensas e títulos
+    Options.luau     ← opções do jogador (tela ⚙)
     Sounds.luau      ← lista de sons (troque os IDs aqui)
     Zones.luau       ← zona segura, arena PvP e regras de PvP
     Poses.luau       ← animações de ataque por código (quadros-chave)
@@ -283,7 +299,7 @@ src/
     PowerService     ← valida e executa as habilidades (anti-trapaça)
     Abilities        ← o comportamento de cada tipo de habilidade
     Combat           ← alvos, dano, lentidão/congelamento, XP
-    DataService      ← salva nível, XP, poder, coleção, giros, contadores, missões, conquistas e título (DataStore)
+    DataService      ← salva nível, XP, poder, coleção, giros, contadores, missões, conquistas, título e opções (DataStore)
     LeaderstatsService ← colunas da lista de jogadores e etiqueta em cima da cabeça (com título)
     LeaderboardService ← placares globais TOP 10 no mapa
     SpinService      ← roleta: sorteio, garantia e giro grátis
@@ -307,6 +323,8 @@ src/
     ShopMenu         ← tela da Loja
     QuestMenu        ← tela das Missões diárias
     AchievementMenu  ← tela de Conquistas e títulos
+    OptionsMenu      ← tela de Opções
+    AuraFilter       ← esconde auras de título só na sua tela, conforme as opções
     UI               ← ajudantes para criar interface
 ```
 
@@ -325,5 +343,5 @@ Para um comportamento totalmente novo, crie uma função com esse nome em `src/s
 
 ## Ideias para os próximos passos
 - Missão diária de arena e modo "Rei da Arena" com recompensa a cada minuto no topo
-- Opção nas configurações para esconder as auras dos outros jogadores
+- Auréola girando (animada no cliente) e mais opções, como volume dos efeitos
 - Segundo chefão

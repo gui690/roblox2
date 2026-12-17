@@ -12,6 +12,7 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Powers = require(Shared:WaitForChild("Powers"))
 local Net = require(Shared:WaitForChild("Net"))
 local Shop = require(Shared:WaitForChild("Shop"))
+local Options = require(Shared:WaitForChild("Options"))
 
 local DataService = {}
 
@@ -125,6 +126,12 @@ function DataService.Load(player: Player)
 	end
 	player:SetAttribute("Achievements", if typeof(data.Achievements) == "string" then data.Achievements else "")
 	player:SetAttribute("Title", if typeof(data.Title) == "string" then data.Title else "")
+	local savedOptions = if typeof(data.Options) == "table" then data.Options else {}
+	for id in Options.List do
+		if typeof(savedOptions[id]) == "boolean" then
+			player:SetAttribute("Opt_" .. id, savedOptions[id])
+		end
+	end
 	player:SetAttribute("Energy", Powers.GetMaxEnergy(player))
 	loaded[player] = true
 	loadedEvent:Fire()
@@ -143,6 +150,13 @@ function DataService.Save(player: Player): boolean
 		Spins = player:GetAttribute("Spins"),
 		Pity = player:GetAttribute("Pity"),
 		Achievements = player:GetAttribute("Achievements"),
+		Options = (function()
+			local saved = {}
+			for id in Options.List do
+				saved[id] = player:GetAttribute("Opt_" .. id)
+			end
+			return saved
+		end)(),
 		Title = player:GetAttribute("Title"),
 		Receipts = receipts[player],
 		Quests = questData[player],
@@ -237,6 +251,13 @@ function DataService.AddXP(player: Player, amount: number)
 end
 
 function DataService.Start()
+	-- Opções da tela ⚙ (só aceita ids da lista e true/false)
+	Net.Get("SetOption").OnServerEvent:Connect(function(player, id, value)
+		if typeof(id) == "string" and Options.List[id] and typeof(value) == "boolean" and loaded[player] then
+			player:SetAttribute("Opt_" .. id, value)
+		end
+	end)
+
 	Players.PlayerAdded:Connect(DataService.Load)
 	for _, player in Players:GetPlayers() do
 		task.spawn(DataService.Load, player)

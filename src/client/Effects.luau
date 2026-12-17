@@ -10,6 +10,7 @@ local Debris = game:GetService("Debris")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Sounds = require(Shared:WaitForChild("Sounds"))
 local Net = require(Shared:WaitForChild("Net"))
+local Options = require(Shared:WaitForChild("Options"))
 local PoseAnimator = require(script.Parent:WaitForChild("PoseAnimator"))
 
 local player = Players.LocalPlayer
@@ -118,6 +119,9 @@ local trauma = 0 -- 0 a 1; o tremor é trauma², então impactos fracos quase n�
 local shaking = false
 
 function Effects.Shake(intensity: number)
+	if Options.Get(player, "NoShake") then
+		return
+	end
 	trauma = math.min(1, trauma + intensity * 0.5)
 end
 

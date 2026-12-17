@@ -259,6 +259,7 @@ local REMOTES = {
 	"Buy", -- cliente -> servidor: comprar na loja ("Pass" ou "Product", chave)
 	"Effect", -- servidor -> clientes: ("Sound", nome, posicao, tom) ou ("Shake", posicao, forca, raio)
 	"ClaimQuest", -- cliente -> servidor: resgatar a recompensa da missão (indice)
+	"SetOption", -- cliente -> servidor: mudar uma opção (id, true/false)
 	"EquipTitle", -- cliente -> servidor: usar o título de uma conquista (id, ou "" para tirar)
 	"ClaimQuestBonus", -- cliente -> servidor: resgatar o bônus de completar todas as missões do dia
 }
@@ -293,6 +294,46 @@ return Net
         </Properties>
       </Item>
       <Item class="ModuleScript" referent="5">
+        <Properties>
+          <string name="Name">Options</string>
+          <string name="Source"><![CDATA[-- Options: opções do jogador (tela ⚙ Opções, tecla N). Ficam salvas na conta.
+-- Cada opção vira o Attribute "Opt_<Id>" (true/false) no Player.
+-- Elas só mudam o que VOCÊ vê: nada aqui muda o jogo para os outros.
+local Options = {}
+
+Options.Order = { "HideOtherAuras", "HideMyAura", "NoShake" }
+
+Options.List = {
+	HideOtherAuras = {
+		Label = "Esconder auras dos outros jogadores",
+		Description = "Brilhos e auréolas de títulos dos outros somem da sua tela.",
+		Default = false,
+	},
+	HideMyAura = {
+		Label = "Esconder a minha aura (só para mim)",
+		Description = "Os outros continuam vendo a sua aura.",
+		Default = false,
+	},
+	NoShake = {
+		Label = "Desligar tremor de câmera",
+		Description = "Explosões e ataques fortes não balançam mais a tela.",
+		Default = false,
+	},
+}
+
+function Options.Get(player: Player, id: string): boolean
+	local value = player:GetAttribute("Opt_" .. id)
+	if value == nil then
+		return Options.List[id].Default
+	end
+	return value == true
+end
+
+return Options
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="6">
         <Properties>
           <string name="Name">Poses</string>
           <string name="Source"><![CDATA[-- Poses: animações de ataque feitas por CÓDIGO (não precisam de upload).
@@ -477,7 +518,7 @@ return Poses
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="6">
+      <Item class="ModuleScript" referent="7">
         <Properties>
           <string name="Name">Powers</string>
           <string name="Source"><![CDATA[-- Powers: TODA a configuração de poderes fica aqui.
@@ -1138,7 +1179,7 @@ return Powers
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="7">
+      <Item class="ModuleScript" referent="8">
         <Properties>
           <string name="Name">Quests</string>
           <string name="Source"><![CDATA[-- Quests: configuração das MISSÕES DIÁRIAS.
@@ -1209,7 +1250,7 @@ return Quests
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="8">
+      <Item class="ModuleScript" referent="9">
         <Properties>
           <string name="Name">Shop</string>
           <string name="Source"><![CDATA[-- Shop: configuração da LOJA (Game Passes e pacotes de giros).
@@ -1316,7 +1357,7 @@ return Shop
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="9">
+      <Item class="ModuleScript" referent="10">
         <Properties>
           <string name="Name">Sounds</string>
           <string name="Source"><![CDATA[-- Sounds: TODOS os sons do jogo.
@@ -1359,7 +1400,7 @@ return Sounds
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="10">
+      <Item class="ModuleScript" referent="11">
         <Properties>
           <string name="Name">Zones</string>
           <string name="Source"><![CDATA[-- Zones: zona segura e arena PvP. Servidor e cliente leem daqui.
@@ -1439,11 +1480,11 @@ return Zones
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="11">
+  <Item class="ServerScriptService" referent="12">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Script" referent="12">
+    <Item class="Script" referent="13">
       <Properties>
         <string name="Name">Server</string>
         <token name="RunContext">0</token>
@@ -1479,7 +1520,7 @@ BossService.Start()
 print("[PoderesAnime] servidor iniciado")
 ]]></string>
       </Properties>
-      <Item class="ModuleScript" referent="13">
+      <Item class="ModuleScript" referent="14">
         <Properties>
           <string name="Name">Abilities</string>
           <string name="Source"><![CDATA[-- Abilities: um comportamento por "Kind" (definido em src/shared/Powers.luau).
@@ -2036,7 +2077,7 @@ return Abilities
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="14">
+      <Item class="ModuleScript" referent="15">
         <Properties>
           <string name="Name">AchievementService</string>
           <string name="Source"><![CDATA[-- AchievementService: desbloqueia conquistas, entrega recompensas e troca o título.
@@ -2211,7 +2252,7 @@ return AchievementService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="15">
+      <Item class="ModuleScript" referent="16">
         <Properties>
           <string name="Name">BossService</string>
           <string name="Source"><![CDATA[-- BossService: o chefão da arena.
@@ -2583,7 +2624,7 @@ return BossService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="16">
+      <Item class="ModuleScript" referent="17">
         <Properties>
           <string name="Name">Combat</string>
           <string name="Source"><![CDATA[-- Combat: encontrar alvos, aplicar dano, lentidão/congelamento e dar XP.
@@ -2795,7 +2836,7 @@ return Combat
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="17">
+      <Item class="ModuleScript" referent="18">
         <Properties>
           <string name="Name">DataService</string>
           <string name="Source"><![CDATA[-- DataService: salva/carrega os dados do jogador com DataStore.
@@ -2812,6 +2853,7 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Powers = require(Shared:WaitForChild("Powers"))
 local Net = require(Shared:WaitForChild("Net"))
 local Shop = require(Shared:WaitForChild("Shop"))
+local Options = require(Shared:WaitForChild("Options"))
 
 local DataService = {}
 
@@ -2925,6 +2967,12 @@ function DataService.Load(player: Player)
 	end
 	player:SetAttribute("Achievements", if typeof(data.Achievements) == "string" then data.Achievements else "")
 	player:SetAttribute("Title", if typeof(data.Title) == "string" then data.Title else "")
+	local savedOptions = if typeof(data.Options) == "table" then data.Options else {}
+	for id in Options.List do
+		if typeof(savedOptions[id]) == "boolean" then
+			player:SetAttribute("Opt_" .. id, savedOptions[id])
+		end
+	end
 	player:SetAttribute("Energy", Powers.GetMaxEnergy(player))
 	loaded[player] = true
 	loadedEvent:Fire()
@@ -2943,6 +2991,13 @@ function DataService.Save(player: Player): boolean
 		Spins = player:GetAttribute("Spins"),
 		Pity = player:GetAttribute("Pity"),
 		Achievements = player:GetAttribute("Achievements"),
+		Options = (function()
+			local saved = {}
+			for id in Options.List do
+				saved[id] = player:GetAttribute("Opt_" .. id)
+			end
+			return saved
+		end)(),
 		Title = player:GetAttribute("Title"),
 		Receipts = receipts[player],
 		Quests = questData[player],
@@ -3037,6 +3092,13 @@ function DataService.AddXP(player: Player, amount: number)
 end
 
 function DataService.Start()
+	-- Opções da tela ⚙ (só aceita ids da lista e true/false)
+	Net.Get("SetOption").OnServerEvent:Connect(function(player, id, value)
+		if typeof(id) == "string" and Options.List[id] and typeof(value) == "boolean" and loaded[player] then
+			player:SetAttribute("Opt_" .. id, value)
+		end
+	end)
+
 	Players.PlayerAdded:Connect(DataService.Load)
 	for _, player in Players:GetPlayers() do
 		task.spawn(DataService.Load, player)
@@ -3073,7 +3135,7 @@ return DataService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="18">
+      <Item class="ModuleScript" referent="19">
         <Properties>
           <string name="Name">DummyService</string>
           <string name="Source"><![CDATA[-- DummyService: cria bonecos de treino que renascem depois de derrotados.
@@ -3164,7 +3226,7 @@ return DummyService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="19">
+      <Item class="ModuleScript" referent="20">
         <Properties>
           <string name="Name">EnemyConfig</string>
           <string name="Source"><![CDATA[-- EnemyConfig: TODA a configuração de inimigos e do chefão fica aqui.
@@ -3258,7 +3320,7 @@ return EnemyConfig
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="20">
+      <Item class="ModuleScript" referent="21">
         <Properties>
           <string name="Name">EnemyService</string>
           <string name="Source"><![CDATA[-- EnemyService: inimigos do acampamento. Eles andam, perseguem, atacam e renascem.
@@ -3459,7 +3521,7 @@ return EnemyService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="21">
+      <Item class="ModuleScript" referent="22">
         <Properties>
           <string name="Name">EnemyUtil</string>
           <string name="Source"><![CDATA[-- EnemyUtil: peças em comum entre inimigos e chefão.
@@ -3722,7 +3784,7 @@ return EnemyUtil
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="22">
+      <Item class="ModuleScript" referent="23">
         <Properties>
           <string name="Name">LeaderboardService</string>
           <string name="Source"><![CDATA[-- LeaderboardService: placares no mapa com o TOP 10 de TODOS os servidores
@@ -4078,7 +4140,7 @@ return LeaderboardService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="23">
+      <Item class="ModuleScript" referent="24">
         <Properties>
           <string name="Name">LeaderstatsService</string>
           <string name="Source"><![CDATA[-- LeaderstatsService: colunas na lista de jogadores (Nível, Abates, Chefes, Poder)
@@ -4229,7 +4291,7 @@ return LeaderstatsService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="24">
+      <Item class="ModuleScript" referent="25">
         <Properties>
           <string name="Name">MapService</string>
           <string name="Source"><![CDATA[-- MapService: monta as áreas do mapa por código (acampamento, arena do chefe e placas).
@@ -4464,7 +4526,7 @@ return MapService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="25">
+      <Item class="ModuleScript" referent="26">
         <Properties>
           <string name="Name">PowerService</string>
           <string name="Source"><![CDATA[-- PowerService: recebe os pedidos do cliente, VALIDA tudo no servidor
@@ -4744,7 +4806,7 @@ return PowerService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="26">
+      <Item class="ModuleScript" referent="27">
         <Properties>
           <string name="Name">QuestService</string>
           <string name="Source"><![CDATA[-- QuestService: missões diárias.
@@ -4972,7 +5034,7 @@ return QuestService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="27">
+      <Item class="ModuleScript" referent="28">
         <Properties>
           <string name="Name">ShopService</string>
           <string name="Source"><![CDATA[-- ShopService: loja com Game Passes e pacotes de giros (Developer Products).
@@ -5151,7 +5213,7 @@ return ShopService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="28">
+      <Item class="ModuleScript" referent="29">
         <Properties>
           <string name="Name">SpinService</string>
           <string name="Source"><![CDATA[-- SpinService: a roleta de poderes.
@@ -5303,7 +5365,7 @@ return SpinService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="29">
+      <Item class="ModuleScript" referent="30">
         <Properties>
           <string name="Name">VFX</string>
           <string name="Source"><![CDATA[-- VFX: efeitos visuais e sonoros.
@@ -5943,7 +6005,7 @@ return VFX
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="30">
+      <Item class="ModuleScript" referent="31">
         <Properties>
           <string name="Name">ZoneService</string>
           <string name="Source"><![CDATA[-- ZoneService: zona segura e arena PvP.
@@ -6064,15 +6126,15 @@ return ZoneService
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="31">
+  <Item class="StarterPlayer" referent="32">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="32">
+    <Item class="StarterPlayerScripts" referent="33">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="LocalScript" referent="33">
+      <Item class="LocalScript" referent="34">
         <Properties>
           <string name="Name">Client</string>
           <string name="Source"><![CDATA[-- Cliente: lê o teclado/toque, mira com o mouse e envia os pedidos ao servidor.
@@ -6089,6 +6151,8 @@ local PowerMenu = require(script:WaitForChild("PowerMenu"))
 local ShopMenu = require(script:WaitForChild("ShopMenu"))
 local QuestMenu = require(script:WaitForChild("QuestMenu"))
 local AchievementMenu = require(script:WaitForChild("AchievementMenu"))
+local OptionsMenu = require(script:WaitForChild("OptionsMenu"))
+require(script:WaitForChild("AuraFilter")) -- esconde auras conforme as opções
 
 local player = Players.LocalPlayer
 
@@ -6124,7 +6188,7 @@ local function getAimPosition(): Vector3
 end
 
 local function useKey(key: string)
-	if PowerMenu.IsVisible() or ShopMenu.IsVisible() or QuestMenu.IsVisible() or AchievementMenu.IsVisible() then
+	if PowerMenu.IsVisible() or ShopMenu.IsVisible() or QuestMenu.IsVisible() or AchievementMenu.IsVisible() or OptionsMenu.IsVisible() then
 		return
 	end
 	if key == Powers.Awakening.Key then
@@ -6139,7 +6203,7 @@ local function useKey(key: string)
 end
 
 -- Abrir uma tela fecha as outras
-local menus = { PowerMenu, ShopMenu, QuestMenu, AchievementMenu }
+local menus = { PowerMenu, ShopMenu, QuestMenu, AchievementMenu, OptionsMenu }
 local function closeOthers(keep: any)
 	for _, menu in menus do
 		if menu ~= keep then
@@ -6161,6 +6225,9 @@ QuestMenu.OnOpen(function()
 end)
 AchievementMenu.OnOpen(function()
 	closeOthers(AchievementMenu)
+end)
+OptionsMenu.OnOpen(function()
+	closeOthers(OptionsMenu)
 end)
 PowerMenu.OnShopRequested(function()
 	ShopMenu.SetVisible(true)
@@ -6192,6 +6259,10 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		AchievementMenu.Toggle()
 		return
 	end
+	if input.KeyCode == Enum.KeyCode.N then
+		OptionsMenu.Toggle()
+		return
+	end
 	local key = keyMap[input.KeyCode]
 	if key then
 		useKey(key)
@@ -6219,7 +6290,7 @@ task.spawn(function()
 end)
 ]]></string>
         </Properties>
-        <Item class="ModuleScript" referent="34">
+        <Item class="ModuleScript" referent="35">
           <Properties>
             <string name="Name">AchievementMenu</string>
             <string name="Source"><![CDATA[-- AchievementMenu: tela de CONQUISTAS e TÍTULOS. Abre com K ou com o botão 🏅.
@@ -6608,7 +6679,101 @@ return AchievementMenu
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="35">
+        <Item class="ModuleScript" referent="36">
+          <Properties>
+            <string name="Name">AuraFilter</string>
+            <string name="Source"><![CDATA[-- AuraFilter: esconde as auras de título (AuraTitulo e Aureola) SÓ na sua tela,
+-- conforme as opções "HideOtherAuras" e "HideMyAura". Mudanças feitas aqui no cliente
+-- não vão para o servidor, então os outros jogadores continuam vendo normalmente.
+local Players = game:GetService("Players")
+
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Options = require(Shared:WaitForChild("Options"))
+
+local player = Players.LocalPlayer
+
+local AURA_NAMES = { "AuraTitulo", "Aureola" }
+
+local function shouldHide(owner: Player): boolean
+	if owner == player then
+		return Options.Get(player, "HideMyAura")
+	end
+	return Options.Get(player, "HideOtherAuras")
+end
+
+local function apply(instance: Instance, hidden: boolean)
+	if instance:IsA("ParticleEmitter") or instance:IsA("Light") then
+		instance.Enabled = not hidden
+	elseif instance:IsA("BasePart") then
+		instance.LocalTransparencyModifier = if hidden then 1 else 0
+	end
+end
+
+local function applyAura(aura: Instance, hidden: boolean)
+	apply(aura, hidden)
+	for _, descendant in aura:GetDescendants() do
+		apply(descendant, hidden)
+	end
+end
+
+local function refreshCharacter(owner: Player)
+	local character = owner.Character
+	if not character then
+		return
+	end
+	local hidden = shouldHide(owner)
+	for _, name in AURA_NAMES do
+		local aura = character:FindFirstChild(name)
+		if aura then
+			applyAura(aura, hidden)
+		end
+	end
+end
+
+local function refreshAll()
+	for _, owner in Players:GetPlayers() do
+		refreshCharacter(owner)
+	end
+end
+
+local function watchCharacter(owner: Player, character: Model)
+	-- A aura é criada pelo servidor um pouco depois do personagem nascer
+	character.ChildAdded:Connect(function(child)
+		if table.find(AURA_NAMES, child.Name) then
+			task.defer(function()
+				applyAura(child, shouldHide(owner))
+			end)
+			-- orbes da auréola podem chegar depois da peça principal
+			child.DescendantAdded:Connect(function(descendant)
+				apply(descendant, shouldHide(owner))
+			end)
+		end
+	end)
+	refreshCharacter(owner)
+end
+
+local function watchPlayer(owner: Player)
+	owner.CharacterAdded:Connect(function(character)
+		watchCharacter(owner, character)
+	end)
+	if owner.Character then
+		watchCharacter(owner, owner.Character)
+	end
+end
+
+Players.PlayerAdded:Connect(watchPlayer)
+for _, owner in Players:GetPlayers() do
+	watchPlayer(owner)
+end
+
+player:GetAttributeChangedSignal("Opt_HideOtherAuras"):Connect(refreshAll)
+player:GetAttributeChangedSignal("Opt_HideMyAura"):Connect(refreshAll)
+
+return {}
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="37">
           <Properties>
             <string name="Name">Effects</string>
             <string name="Source"><![CDATA[-- Effects (cliente): toca os sons e treme a câmera quando o servidor manda.
@@ -6623,6 +6788,7 @@ local Debris = game:GetService("Debris")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Sounds = require(Shared:WaitForChild("Sounds"))
 local Net = require(Shared:WaitForChild("Net"))
+local Options = require(Shared:WaitForChild("Options"))
 local PoseAnimator = require(script.Parent:WaitForChild("PoseAnimator"))
 
 local player = Players.LocalPlayer
@@ -6731,6 +6897,9 @@ local trauma = 0 -- 0 a 1; o tremor é trauma², então impactos fracos quase n�
 local shaking = false
 
 function Effects.Shake(intensity: number)
+	if Options.Get(player, "NoShake") then
+		return
+	end
 	trauma = math.min(1, trauma + intensity * 0.5)
 end
 
@@ -6792,7 +6961,7 @@ return Effects
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="36">
+        <Item class="ModuleScript" referent="38">
           <Properties>
             <string name="Name">Hud</string>
             <string name="Source"><![CDATA[-- Hud: interface principal criada por código (barra de energia, nível, habilidades,
@@ -7260,7 +7429,203 @@ return Hud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="37">
+        <Item class="ModuleScript" referent="39">
+          <Properties>
+            <string name="Name">OptionsMenu</string>
+            <string name="Source"><![CDATA[-- OptionsMenu: tela de OPÇÕES (tecla N ou botão ⚙). As opções ficam em src/shared/Options.luau.
+local Players = game:GetService("Players")
+
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Options = require(Shared:WaitForChild("Options"))
+local Net = require(Shared:WaitForChild("Net"))
+local UI = require(script.Parent:WaitForChild("UI"))
+local Hud = require(script.Parent:WaitForChild("Hud"))
+local Effects = require(script.Parent:WaitForChild("Effects"))
+
+local make, corner, stroke = UI.make, UI.corner, UI.stroke
+local FONT = UI.FONT
+local player = Players.LocalPlayer
+local SetOption = Net.Get("SetOption")
+
+local ON = Color3.fromRGB(80, 200, 110)
+local OFF = Color3.fromRGB(70, 70, 85)
+local ROW_HEIGHT = 70
+
+local OptionsMenu = {}
+
+local window = make("Frame", {
+	Name = "Opcoes",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromOffset(520, 80 + #Options.Order * (ROW_HEIGHT + 8) + 12),
+	BackgroundColor3 = Color3.fromRGB(14, 14, 22),
+	BackgroundTransparency = 0.05,
+	Visible = false,
+	ZIndex = 10,
+	Parent = Hud.Gui,
+}, {
+	corner(16),
+	stroke(Color3.fromRGB(180, 180, 200), 2),
+})
+local uiScale = make("UIScale", { Parent = window })
+
+make("TextLabel", {
+	Position = UDim2.fromOffset(24, 12),
+	Size = UDim2.new(1, -100, 0, 36),
+	BackgroundTransparency = 1,
+	Font = Enum.Font.GothamBlack,
+	TextSize = 26,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextColor3 = Color3.new(1, 1, 1),
+	Text = "⚙ OPÇÕES",
+	ZIndex = 11,
+	Parent = window,
+})
+
+local closeButton = make("TextButton", {
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -14, 0, 12),
+	Size = UDim2.fromOffset(40, 40),
+	BackgroundColor3 = Color3.fromRGB(60, 30, 40),
+	Font = FONT,
+	TextSize = 20,
+	TextColor3 = Color3.new(1, 1, 1),
+	Text = "X",
+	ZIndex = 11,
+	Parent = window,
+}, { corner(10) })
+
+-- Uma linha com interruptor para cada opção
+local switches: { [string]: TextButton } = {}
+for i, id in Options.Order do
+	local def = Options.List[id]
+	local row = make("Frame", {
+		Position = UDim2.fromOffset(20, 64 + (i - 1) * (ROW_HEIGHT + 8)),
+		Size = UDim2.new(1, -40, 0, ROW_HEIGHT),
+		BackgroundColor3 = Color3.fromRGB(26, 26, 38),
+		ZIndex = 11,
+		Parent = window,
+	}, { corner(10) })
+	make("TextLabel", {
+		Position = UDim2.fromOffset(14, 10),
+		Size = UDim2.new(1, -130, 0, 22),
+		BackgroundTransparency = 1,
+		Font = FONT,
+		TextSize = 16,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = Color3.new(1, 1, 1),
+		Text = def.Label,
+		ZIndex = 12,
+		Parent = row,
+	})
+	make("TextLabel", {
+		Position = UDim2.fromOffset(14, 36),
+		Size = UDim2.new(1, -130, 0, 20),
+		BackgroundTransparency = 1,
+		Font = Enum.Font.Gotham,
+		TextSize = 13,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = Color3.fromRGB(170, 170, 190),
+		Text = def.Description,
+		ZIndex = 12,
+		Parent = row,
+	})
+	local switch = make("TextButton", {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -14, 0.5, 0),
+		Size = UDim2.fromOffset(90, 36),
+		BackgroundColor3 = OFF,
+		Font = FONT,
+		TextSize = 15,
+		TextColor3 = Color3.new(1, 1, 1),
+		Text = "",
+		ZIndex = 12,
+		Parent = row,
+	}, { corner(18) })
+	switch.Activated:Connect(function()
+		Effects.Play("Clique")
+		SetOption:FireServer(id, not Options.Get(player, id))
+	end)
+	switches[id] = switch
+end
+
+local function refresh()
+	for id, switch in switches do
+		local on = Options.Get(player, id)
+		switch.Text = if on then "LIGADO" else "DESLIGADO"
+		switch.BackgroundColor3 = if on then ON else OFF
+	end
+end
+for _, id in Options.Order do
+	player:GetAttributeChangedSignal("Opt_" .. id):Connect(refresh)
+end
+refresh()
+
+-- Botão no canto da tela
+local openButton = make("TextButton", {
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -16, 0, 208),
+	Size = UDim2.fromOffset(150, 40),
+	BackgroundColor3 = Color3.fromRGB(35, 35, 45),
+	BackgroundTransparency = 0.1,
+	Font = FONT,
+	TextSize = 15,
+	TextColor3 = Color3.fromRGB(220, 220, 235),
+	Text = "⚙ Opções (N)",
+	Parent = Hud.Gui,
+}, { corner(10), stroke(Color3.fromRGB(180, 180, 200)) })
+
+closeButton.Activated:Connect(function()
+	window.Visible = false
+end)
+
+-- Ajusta o tamanho em telas pequenas (celular)
+local function rescale()
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	local viewport = camera.ViewportSize
+	local scale = math.min(1, (viewport.X - 20) / window.Size.X.Offset, (viewport.Y - 20) / window.Size.Y.Offset)
+	uiScale.Scale = math.max(0.3, scale)
+end
+rescale()
+if workspace.CurrentCamera then
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+end
+
+-- API (igual às outras telas)
+local onOpen: (() -> ())? = nil
+
+function OptionsMenu.SetVisible(visible: boolean)
+	window.Visible = visible
+	if visible and onOpen then
+		onOpen()
+	end
+end
+
+function OptionsMenu.IsVisible(): boolean
+	return window.Visible
+end
+
+function OptionsMenu.Toggle()
+	OptionsMenu.SetVisible(not window.Visible)
+end
+
+function OptionsMenu.OnOpen(callback: () -> ())
+	onOpen = callback
+end
+
+openButton.Activated:Connect(function()
+	Effects.Play("Clique")
+	OptionsMenu.Toggle()
+end)
+
+return OptionsMenu
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="40">
           <Properties>
             <string name="Name">PoseAnimator</string>
             <string name="Source"><![CDATA[-- PoseAnimator: toca as animações de src/shared/Poses.luau girando as juntas (Motor6D)
@@ -7412,7 +7777,7 @@ return PoseAnimator
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="38">
+        <Item class="ModuleScript" referent="41">
           <Properties>
             <string name="Name">PowerMenu</string>
             <string name="Source"><![CDATA[-- PowerMenu: tela de PODERES com a roleta (girar) e a coleção (equipar).
@@ -7994,7 +8359,7 @@ return PowerMenu
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="39">
+        <Item class="ModuleScript" referent="42">
           <Properties>
             <string name="Name">QuestMenu</string>
             <string name="Source"><![CDATA[-- QuestMenu: tela das MISSÕES DIÁRIAS. Abre com M ou com o botão 📜.
@@ -8410,7 +8775,7 @@ return QuestMenu
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="40">
+        <Item class="ModuleScript" referent="43">
           <Properties>
             <string name="Name">ShopMenu</string>
             <string name="Source"><![CDATA[-- ShopMenu: tela da LOJA (Game Passes e pacotes de giros). Abre com L ou com o botão 🛒.
@@ -8751,7 +9116,7 @@ return ShopMenu
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="41">
+        <Item class="ModuleScript" referent="44">
           <Properties>
             <string name="Name">UI</string>
             <string name="Source"><![CDATA[-- UI: pequenos ajudantes para criar interface por código.
@@ -8792,12 +9157,12 @@ return UI
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="42">
+  <Item class="Workspace" referent="45">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="NeedsPivotMigration">false</bool>
     </Properties>
-    <Item class="Part" referent="43">
+    <Item class="Part" referent="46">
       <Properties>
         <string name="Name">Baseplate</string>
         <bool name="Anchored">true</bool>
@@ -8818,7 +9183,7 @@ return UI
         <token name="TopSurface">0</token>
       </Properties>
     </Item>
-    <Item class="SpawnLocation" referent="44">
+    <Item class="SpawnLocation" referent="47">
       <Properties>
         <string name="Name">SpawnLocation</string>
         <bool name="Anchored">true</bool>
