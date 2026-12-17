@@ -117,18 +117,31 @@ local function onCast(player: Player, key: unknown, target: unknown)
 	end
 end
 
+-- Equipa um poder (sem checar se o jogador tem; quem chama confere)
+function PowerService.Equip(player: Player, powerId: string)
+	endAwakening(player)
+	player:SetAttribute("Power", powerId)
+	resetCooldowns(player)
+end
+
 local function onSelectPower(player: Player, powerId: unknown)
 	if typeof(powerId) ~= "string" or not Powers.List[powerId] then
 		return
 	end
+	-- Só pode equipar poderes que já tirou na roleta
+	if not Powers.ParseOwned(player:GetAttribute("Owned"))[powerId] then
+		return
+	end
+	if player:GetAttribute("Power") == powerId then
+		return
+	end
 	if lastSelect[player] and os.clock() - lastSelect[player] < 2 then
+		Notify:FireClient(player, "Espere um pouco para trocar de novo.", Color3.fromRGB(200, 200, 200))
 		return
 	end
 	lastSelect[player] = os.clock()
-	endAwakening(player)
-	player:SetAttribute("Power", powerId)
-	resetCooldowns(player)
-	Notify:FireClient(player, "Poder escolhido: " .. Powers.List[powerId].Name, Powers.List[powerId].Color)
+	PowerService.Equip(player, powerId)
+	Notify:FireClient(player, "Poder equipado: " .. Powers.List[powerId].Name, Powers.List[powerId].Color)
 end
 
 local function onAwaken(player: Player)

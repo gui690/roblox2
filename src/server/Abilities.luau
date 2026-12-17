@@ -98,9 +98,16 @@ end
 
 function Abilities.AreaBurst(ctx: Context)
 	local a = ctx.Ability
-	local center = if a.AtTarget then ctx.Target else ctx.Root.Position
+	local center, ground
+	if a.AtTarget then
+		ground = groundBelow(ctx, ctx.Target) - Vector3.new(0, 2.8, 0)
+		center = ground + Vector3.new(0, 2.5, 0)
+	else
+		center = ctx.Root.Position
+		ground = center - Vector3.new(0, 2.5, 0)
+	end
 	VFX.Burst(center, ctx.Color, a.Radius * 2, 0.5)
-	VFX.Ring(center - Vector3.new(0, 2.5, 0), ctx.Color, a.Radius * 2.2, 0.6, true)
+	VFX.Ring(ground, ctx.Color, a.Radius * 2.2, 0.6, true)
 	hitAll(ctx, Combat.GetTargets(ctx.Player, center, a.Radius), a.Damage)
 	return true
 end

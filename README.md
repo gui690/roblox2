@@ -1,7 +1,8 @@
 # Poderes Anime (Roblox)
 
 Jogo de Roblox de combate com poderes no estilo anime. Os poderes são originais:
-você escolhe um, treina nos bonecos, sobe de nível e libera o **Despertar**.
+você **gira a roleta** para ganhar poderes de raridades diferentes, treina nos bonecos,
+enfrenta inimigos e o chefão, sobe de nível e libera o **Despertar**.
 
 ## Como abrir
 
@@ -27,9 +28,37 @@ Para gerar o `.rbxlx` de novo depois de mudar o código: `rojo build -o PoderesA
 |---|---|
 | **Z / X / C** | Habilidades do seu poder (miram onde está o mouse) |
 | **F** | Despertar (a partir do nível 5): dano x1,5 e energia em dobro por 15s |
-| **P** | Abrir/fechar a escolha de poder |
+| **P** | Abrir/fechar a tela de Poderes (roleta e coleção) |
 
 No celular, toque nos botões da barra de baixo (a mira é o centro da tela).
+
+## Roleta de poderes
+
+Aperte **P** (ou o botão **🎲 Poderes**) e clique em **GIRAR**. Cada giro sorteia um poder:
+
+| Raridade | Chance | Poderes |
+|---|---|---|
+| Comum | 55% | Chama Infernal, Gelo Eterno |
+| Raro | 30% | Tempestade Viva, Vendaval Cortante |
+| Épico | 12% | Sombra Faminta |
+| **Lendário** | **3%** | **Coração Estelar** |
+
+- Poder novo entra na sua **coleção**, e você equipa qualquer um que já tenha.
+- Poder repetido vira XP (Comum +40, Raro +80, Épico +160, Lendário +400).
+- **Garantia:** sem tirar Lendário, o 40º giro é Lendário com certeza (o contador aparece na tela).
+- Quando alguém tira Lendário, o servidor inteiro fica sabendo.
+
+**Como ganhar giros:** 3 ao entrar pela primeira vez · +1 por nível · +3 por derrotar o chefe ·
++1 grátis a cada 10 minutos jogando. No **Studio** você ganha +20 giros extras para testar
+(mude `StudioBonusSpins` para 0 para desligar).
+
+**Vender giros por Robux (opcional):** crie um *Developer Product* no Creator Hub e coloque o ID em
+`Powers.Spin.ProductId` (`src/shared/Powers.luau`). O botão de compra aparece sozinho. O jogo já:
+- mostra as chances de cada poder (o Roblox exige isso para itens aleatórios pagos);
+- esconde a compra nos países onde itens aleatórios pagos são proibidos;
+- só confirma a compra depois de salvar, e nunca entrega a mesma compra duas vezes.
+
+Todos esses números (chances, giros, garantia) ficam em `src/shared/Powers.luau`.
 
 ## Poderes
 
@@ -39,6 +68,8 @@ No celular, toque nos botões da barra de baixo (a mira é o centro da tela).
 | ⚡ **Tempestade Viva** | Raio Celeste (raio do céu no mouse) | Corrente Voltaica (pula entre inimigos) | Passo Relâmpago (teleporte) |
 | ❄️ **Gelo Eterno** | Lança de Gelo (deixa lento) | Prisão Glacial (congela em área) | Muralha Cristalina (escudo -60% de dano) |
 | 🌑 **Sombra Faminta** | Orbe Sombrio (projétil) | Passo Sombrio (aparece atrás do inimigo) | Dreno Vital (área que rouba vida) |
+| 🌪 **Vendaval Cortante** | Lâmina de Vento (projétil rápido) | Tornado (área no mouse, deixa lento) | Rajada (avanço longo) |
+| ⭐ **Coração Estelar** | Cometa (meteoro no mouse) | Supernova (explosão enorme) | Colapso Gravitacional (área no mouse, quase congela) |
 
 ## Inimigos e Chefão
 
@@ -66,14 +97,15 @@ Causar dano dá XP; cada nível aumenta o dano em 5%.
 ```
 src/
   shared/            (ReplicatedStorage.Shared — servidor e cliente leem)
-    Powers.luau      ← TODA a configuração: poderes, dano, recarga, energia, níveis
+    Powers.luau      ← TODA a configuração: poderes, raridades, giros, dano, recarga, energia, níveis
     Net.luau         ← RemoteEvents
   server/            (ServerScriptService.Server)
     init.server.luau ← inicia tudo
     PowerService     ← valida e executa as habilidades (anti-trapaça)
     Abilities        ← o comportamento de cada tipo de habilidade
     Combat           ← alvos, dano, lentidão/congelamento, XP
-    DataService      ← salva nível, XP e poder (DataStore)
+    DataService      ← salva nível, XP, poder, coleção e giros (DataStore)
+    SpinService      ← roleta: sorteio, garantia, giro grátis e compra por Robux
     DummyService     ← bonecos de treino
     EnemyConfig      ← TODA a configuração de inimigos e do chefão (vida, dano, XP...)
     EnemyService     ← inteligência dos inimigos do acampamento
@@ -83,7 +115,9 @@ src/
     VFX              ← efeitos visuais
   client/            (StarterPlayerScripts.Client)
     init.client.luau ← teclado, toque e mira
-    Hud              ← interface (barras, botões, escolha de poder)
+    Hud              ← interface (barras, botões, avisos, barra do chefe)
+    PowerMenu        ← tela de Poderes: roleta e coleção
+    UI               ← ajudantes para criar interface
 ```
 
 O servidor decide tudo (dano, recarga, energia); o cliente só manda "apertei Z mirando aqui".
@@ -91,12 +125,12 @@ Assim um exploiter não consegue dar dano infinito.
 
 ### Criando um poder novo
 Em `src/shared/Powers.luau`, copie um bloco (ex.: `Chama = { ... }`), mude o nome,
-a cor e os números, e adicione o id em `Powers.Order`. Use qualquer `Kind` que já existe
+a raridade (`Rarity`), a cor e os números, e adicione o id em `Powers.Order`.
+Ele entra na roleta sozinho. Use qualquer `Kind` que já existe
 (`Projectile`, `AreaBurst`, `Strike`, `Dash`, `Blink`, `Chain`, `ShadowStep`, `Shield`).
 Para um comportamento totalmente novo, crie uma função com esse nome em `src/server/Abilities.luau`.
 
 ## Ideias para os próximos passos
 - Animações de ataque e efeitos com partículas/sons
 - Mapa com arena PvP e zona segura
-- Sistema de "girar" poderes aleatórios (gacha) com raridades
 - Loja com Game Pass e ranking (leaderstats)

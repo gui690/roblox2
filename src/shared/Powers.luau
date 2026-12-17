@@ -27,10 +27,37 @@ Powers.Awakening = {
 	RegenMultiplier = 2,
 }
 
-Powers.Order = { "Chama", "Raio", "Gelo", "Sombra" }
+-- Ordem em que os poderes aparecem na coleção
+Powers.Order = { "Chama", "Gelo", "Raio", "Vendaval", "Sombra", "Estelar" }
+
+-- RARIDADES: Chance em % (a soma deve dar 100).
+-- DuplicateXP = XP ganho ao tirar um poder que você já tem.
+Powers.RarityOrder = { "Comum", "Raro", "Épico", "Lendário" }
+Powers.Rarities = {
+	["Comum"] = { Chance = 55, Color = Color3.fromRGB(190, 190, 200), DuplicateXP = 40 },
+	["Raro"] = { Chance = 30, Color = Color3.fromRGB(70, 150, 255), DuplicateXP = 80 },
+	["Épico"] = { Chance = 12, Color = Color3.fromRGB(185, 85, 255), DuplicateXP = 160 },
+	["Lendário"] = { Chance = 3, Color = Color3.fromRGB(255, 190, 40), DuplicateXP = 400 },
+}
+
+-- GIROS
+Powers.Spin = {
+	StartingSpins = 3, -- giros de quem entra pela primeira vez
+	PerLevel = 1, -- giros ganhos a cada nível
+	BossReward = 3, -- giros por ajudar a derrotar o chefe
+	FreeSpinInterval = 600, -- 1 giro grátis a cada 10 minutos jogando
+	PityLimit = 40, -- garante um Lendário em no máximo 40 giros
+	StudioBonusSpins = 20, -- giros extras só no Studio, para testar (0 = desligado)
+
+	-- Venda de giros por Robux (opcional). Crie um "Developer Product" no
+	-- Creator Hub e coloque o ID aqui. Com 0, o botão de compra não aparece.
+	ProductId = 0,
+	ProductSpins = 5,
+}
 
 Powers.List = {
 	Chama = {
+		Rarity = "Comum",
 		Name = "Chama Infernal",
 		Description = "Fogo explosivo. Muito dano em área.",
 		Color = Color3.fromRGB(255, 110, 30),
@@ -68,6 +95,7 @@ Powers.List = {
 	},
 
 	Raio = {
+		Rarity = "Raro",
 		Name = "Tempestade Viva",
 		Description = "Velocidade e ataques à distância.",
 		Color = Color3.fromRGB(90, 200, 255),
@@ -105,6 +133,7 @@ Powers.List = {
 	},
 
 	Gelo = {
+		Rarity = "Comum",
 		Name = "Gelo Eterno",
 		Description = "Controle: deixa inimigos lentos e congelados.",
 		Color = Color3.fromRGB(170, 235, 255),
@@ -145,6 +174,7 @@ Powers.List = {
 	},
 
 	Sombra = {
+		Rarity = "Épico",
 		Name = "Sombra Faminta",
 		Description = "Assassino: teleporta e rouba vida.",
 		Color = Color3.fromRGB(150, 60, 255),
@@ -180,7 +210,109 @@ Powers.List = {
 			},
 		},
 	},
+
+	Vendaval = {
+		Rarity = "Raro",
+		Name = "Vendaval Cortante",
+		Description = "Vento rápido: alcance longo e mobilidade.",
+		Color = Color3.fromRGB(140, 255, 190),
+		Abilities = {
+			Z = {
+				Name = "Lâmina de Vento",
+				Kind = "Projectile",
+				Cooldown = 1.2,
+				Energy = 10,
+				Damage = 16,
+				Range = 140,
+				Speed = 170,
+				Size = 1.8,
+				HitRadius = 3,
+				ExplosionRadius = 4,
+			},
+			X = {
+				Name = "Tornado",
+				Kind = "AreaBurst",
+				AtTarget = true, -- acontece no ponto do mouse
+				Range = 70,
+				Cooldown = 7,
+				Energy = 30,
+				Damage = 28,
+				Radius = 14,
+				Slow = 0.4,
+				SlowDuration = 2,
+			},
+			C = {
+				Name = "Rajada",
+				Kind = "Dash",
+				Cooldown = 4,
+				Energy = 15,
+				Damage = 14,
+				Distance = 50,
+				HitRadius = 5,
+			},
+		},
+	},
+
+	Estelar = {
+		Rarity = "Lendário",
+		Name = "Coração Estelar",
+		Description = "O poder das estrelas. Dano enorme.",
+		Color = Color3.fromRGB(255, 220, 120),
+		Abilities = {
+			Z = {
+				Name = "Cometa",
+				Kind = "Strike",
+				Cooldown = 2,
+				Energy = 15,
+				Damage = 38,
+				Range = 100,
+				Radius = 9,
+				Delay = 0.4,
+			},
+			X = {
+				Name = "Supernova",
+				Kind = "AreaBurst",
+				Cooldown = 8,
+				Energy = 40,
+				Damage = 60,
+				Radius = 22,
+			},
+			C = {
+				Name = "Colapso Gravitacional",
+				Kind = "AreaBurst",
+				AtTarget = true,
+				Range = 80,
+				Cooldown = 10,
+				Energy = 35,
+				Damage = 40,
+				Radius = 16,
+				Slow = 0.15,
+				SlowDuration = 3,
+			},
+		},
+	},
 }
+
+-- Lista de poderes que o jogador tem, guardada como texto "Chama,Gelo"
+function Powers.ParseOwned(text: string?): { [string]: boolean }
+	local owned = {}
+	for id in string.gmatch(text or "", "[^,]+") do
+		if Powers.List[id] then
+			owned[id] = true
+		end
+	end
+	return owned
+end
+
+function Powers.SerializeOwned(owned: { [string]: boolean }): string
+	local ids = {}
+	for _, id in Powers.Order do
+		if owned[id] then
+			table.insert(ids, id)
+		end
+	end
+	return table.concat(ids, ",")
+end
 
 -- XP necessário para passar do nível "level" para o próximo
 function Powers.XpForLevel(level: number): number

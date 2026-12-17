@@ -1,5 +1,5 @@
--- Hud: toda a interface criada por código (barra de energia, nível, habilidades,
--- tela de escolha de poder, avisos e números de dano).
+-- Hud: interface principal criada por código (barra de energia, nível, habilidades,
+-- avisos, barra do chefe e números de dano). A tela de giros fica em PowerMenu.luau.
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
@@ -12,32 +12,10 @@ local player = Players.LocalPlayer
 
 local Hud = {}
 
-local FONT = Enum.Font.GothamBold
-local DARK = Color3.fromRGB(20, 20, 30)
-
-local function make(className: string, props: { [string]: any }, children: { Instance }?): any
-	local inst = Instance.new(className)
-	for k, v in props do
-		if k ~= "Parent" then
-			(inst :: any)[k] = v
-		end
-	end
-	for _, child in children or {} do
-		child.Parent = inst
-	end
-	if props.Parent then
-		inst.Parent = props.Parent
-	end
-	return inst
-end
-
-local function corner(radius: number?): UICorner
-	return make("UICorner", { CornerRadius = UDim.new(0, radius or 8) })
-end
-
-local function stroke(color: Color3?, thickness: number?): UIStroke
-	return make("UIStroke", { Color = color or Color3.new(1, 1, 1), Thickness = thickness or 1.5, Transparency = 0.6 })
-end
+local UI = require(script.Parent:WaitForChild("UI"))
+local make, corner, stroke = UI.make, UI.corner, UI.stroke
+local FONT = UI.FONT
+local DARK = UI.DARK
 
 local function serverNow(): number
 	return workspace:GetServerTimeNow()
@@ -126,7 +104,7 @@ local changeButton = make("TextButton", {
 	Font = FONT,
 	TextSize = 15,
 	TextColor3 = Color3.new(1, 1, 1),
-	Text = "Trocar Poder (P)",
+	Text = "🎲 Poderes (P)",
 	Parent = gui,
 }, { corner(10), stroke() })
 
@@ -294,137 +272,8 @@ local function updateBossBar()
 	bossText.Text = ("%d / %d"):format(math.ceil(health), maxHealth)
 end
 
--- Tela de escolha de poder
-local picker = make("Frame", {
-	Name = "EscolherPoder",
-	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.fromScale(0.5, 0.5),
-	Size = UDim2.fromOffset(4 * 190 + 3 * 14 + 40, 330),
-	BackgroundColor3 = Color3.fromRGB(14, 14, 22),
-	BackgroundTransparency = 0.08,
-	Visible = false,
-	ZIndex = 10,
-	Parent = gui,
-}, {
-	corner(16),
-	stroke(Color3.fromRGB(160, 120, 255), 2),
-	make("UIScale", { Name = "Escala" }),
-})
-
-make("TextLabel", {
-	Position = UDim2.fromOffset(0, 14),
-	Size = UDim2.new(1, 0, 0, 36),
-	BackgroundTransparency = 1,
-	Font = FONT,
-	TextSize = 28,
-	TextColor3 = Color3.new(1, 1, 1),
-	Text = "ESCOLHA SEU PODER",
-	ZIndex = 11,
-	Parent = picker,
-})
-
-local cardsHolder = make("Frame", {
-	Position = UDim2.fromOffset(20, 64),
-	Size = UDim2.new(1, -40, 1, -84),
-	BackgroundTransparency = 1,
-	ZIndex = 11,
-	Parent = picker,
-}, {
-	make("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		HorizontalAlignment = Enum.HorizontalAlignment.Center,
-		Padding = UDim.new(0, 14),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-	}),
-})
-
-local onPick: ((string) -> ())? = nil
-
-for i, id in Powers.Order do
-	local power = Powers.List[id]
-	local card = make("TextButton", {
-		LayoutOrder = i,
-		Size = UDim2.new(0, 190, 1, 0),
-		BackgroundColor3 = Color3.fromRGB(28, 28, 40),
-		AutoButtonColor = true,
-		Text = "",
-		ZIndex = 12,
-		Parent = cardsHolder,
-	}, { corner(12), stroke(power.Color, 2) })
-	make("Frame", {
-		Size = UDim2.new(1, 0, 0, 8),
-		BackgroundColor3 = power.Color,
-		BorderSizePixel = 0,
-		ZIndex = 13,
-		Parent = card,
-	}, { corner(4) })
-	make("TextLabel", {
-		Position = UDim2.fromOffset(10, 16),
-		Size = UDim2.new(1, -20, 0, 26),
-		BackgroundTransparency = 1,
-		Font = FONT,
-		TextSize = 19,
-		TextColor3 = power.Color,
-		Text = power.Name,
-		TextWrapped = true,
-		ZIndex = 13,
-		Parent = card,
-	})
-	local lines = { power.Description, "" }
-	for _, key in Powers.Keys do
-		table.insert(lines, ("[%s] %s"):format(key, power.Abilities[key].Name))
-	end
-	make("TextLabel", {
-		Position = UDim2.fromOffset(10, 48),
-		Size = UDim2.new(1, -20, 1, -58),
-		BackgroundTransparency = 1,
-		Font = Enum.Font.Gotham,
-		TextSize = 14,
-		TextColor3 = Color3.fromRGB(220, 220, 235),
-		TextWrapped = true,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		Text = table.concat(lines, "\n"),
-		ZIndex = 13,
-		Parent = card,
-	})
-	card.Activated:Connect(function()
-		if onPick then
-			onPick(id)
-		end
-	end)
-end
-
--- Ajusta o tamanho da tela de escolha em telas pequenas (celular)
-local function rescalePicker()
-	local camera = workspace.CurrentCamera
-	if not camera then
-		return
-	end
-	local viewport = camera.ViewportSize
-	local scale = math.min(1, (viewport.X - 20) / picker.Size.X.Offset, (viewport.Y - 20) / picker.Size.Y.Offset)
-	local uiScale = picker:FindFirstChild("Escala") :: UIScale
-	uiScale.Scale = math.max(0.3, scale)
-end
-rescalePicker()
-if workspace.CurrentCamera then
-	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescalePicker)
-end
-
 ---------------------------------------------------------------------------
 -- API
-
-function Hud.SetPickerVisible(visible: boolean)
-	picker.Visible = visible
-end
-
-function Hud.IsPickerVisible(): boolean
-	return picker.Visible
-end
-
-function Hud.OnPowerPicked(callback: (string) -> ())
-	onPick = callback
-end
 
 function Hud.OnChangePowerClicked(callback: () -> ())
 	changeButton.Activated:Connect(callback)
@@ -561,5 +410,7 @@ RunService.RenderStepped:Connect(function()
 		awakenSlot.Name.TextTransparency = 0
 	end
 end)
+
+Hud.Gui = gui
 
 return Hud

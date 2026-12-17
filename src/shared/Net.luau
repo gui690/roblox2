@@ -4,10 +4,13 @@ local RunService = game:GetService("RunService")
 
 local REMOTES = {
 	"Cast", -- cliente -> servidor: (tecla, posicaoAlvo)
-	"SelectPower", -- cliente -> servidor: (idDoPoder)
+	"SelectPower", -- cliente -> servidor: equipar um poder que já tem (idDoPoder)
 	"Awaken", -- cliente -> servidor: ativar o Despertar
 	"Notify", -- servidor -> cliente: (texto, cor?)
 	"DamageNumber", -- servidor -> cliente: (posicao, dano, cor)
+	"Spin", -- cliente -> servidor: girar a roleta
+	"SpinResult", -- servidor -> cliente: (idDoPoder, eNovo, equipouSozinho)
+	"BuySpins", -- cliente -> servidor: comprar giros com Robux
 }
 
 local folder: Folder

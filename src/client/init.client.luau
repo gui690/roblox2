@@ -7,11 +7,11 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Powers = require(Shared:WaitForChild("Powers"))
 local Net = require(Shared:WaitForChild("Net"))
 local Hud = require(script:WaitForChild("Hud"))
+local PowerMenu = require(script:WaitForChild("PowerMenu"))
 
 local player = Players.LocalPlayer
 
 local Cast = Net.Get("Cast")
-local SelectPower = Net.Get("SelectPower")
 local Awaken = Net.Get("Awaken")
 
 -- Ponto do mundo para onde o jogador está mirando
@@ -43,7 +43,7 @@ local function getAimPosition(): Vector3
 end
 
 local function useKey(key: string)
-	if Hud.IsPickerVisible() then
+	if PowerMenu.IsVisible() then
 		return
 	end
 	if key == Powers.Awakening.Key then
@@ -51,7 +51,7 @@ local function useKey(key: string)
 		return
 	end
 	if (player:GetAttribute("Power") or "") == "" then
-		Hud.SetPickerVisible(true)
+		PowerMenu.SetVisible(true)
 		return
 	end
 	Cast:FireServer(key, getAimPosition())
@@ -68,7 +68,7 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		return -- digitando no chat, etc.
 	end
 	if input.KeyCode == Enum.KeyCode.P then
-		Hud.SetPickerVisible(not Hud.IsPickerVisible())
+		PowerMenu.Toggle()
 		return
 	end
 	local key = keyMap[input.KeyCode]
@@ -78,13 +78,7 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 end)
 
 Hud.OnSlotClicked(useKey)
-Hud.OnChangePowerClicked(function()
-	Hud.SetPickerVisible(not Hud.IsPickerVisible())
-end)
-Hud.OnPowerPicked(function(id)
-	SelectPower:FireServer(id)
-	Hud.SetPickerVisible(false)
-end)
+Hud.OnChangePowerClicked(PowerMenu.Toggle)
 
 Net.Get("Notify").OnClientEvent:Connect(function(text, color)
 	Hud.Notify(text, color)
@@ -93,12 +87,12 @@ Net.Get("DamageNumber").OnClientEvent:Connect(function(position, amount, color)
 	Hud.DamageNumber(position, amount, color)
 end)
 
--- Primeira vez no jogo: abre a escolha de poder quando os dados carregarem
+-- Primeira vez no jogo: abre a roleta quando os dados carregarem
 task.spawn(function()
 	while player:GetAttribute("Power") == nil do
 		player:GetAttributeChangedSignal("Power"):Wait()
 	end
 	if player:GetAttribute("Power") == "" then
-		Hud.SetPickerVisible(true)
+		PowerMenu.SetVisible(true)
 	end
 end)

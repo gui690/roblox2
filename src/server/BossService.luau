@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
+local Powers = require(Shared:WaitForChild("Powers"))
 
 local Combat = require(script.Parent.Combat)
 local VFX = require(script.Parent.VFX)
@@ -244,8 +245,14 @@ local function spawnBoss()
 		announce(("🏆 %s foi derrotado!"):format(cfg.Name), Color3.fromRGB(255, 220, 80))
 		for player, dealt in contributors do
 			if player.Parent and dealt > 0 then
+				local spins = Powers.Spin.BossReward
 				DataService.AddXP(player, cfg.XPReward)
-				Notify:FireClient(player, ("Recompensa do chefe: +%d XP"):format(cfg.XPReward), Color3.fromRGB(255, 220, 80))
+				DataService.AddSpins(player, spins)
+				Notify:FireClient(
+					player,
+					("Recompensa do chefe: +%d XP e +%d giros!"):format(cfg.XPReward, spins),
+					Color3.fromRGB(255, 220, 80)
+				)
 			end
 		end
 		task.delay(4, function()
