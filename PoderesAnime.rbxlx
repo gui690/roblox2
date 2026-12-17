@@ -283,10 +283,16 @@ return Powers
 local DataService = require(script.DataService)
 local PowerService = require(script.PowerService)
 local DummyService = require(script.DummyService)
+local MapService = require(script.MapService)
+local EnemyService = require(script.EnemyService)
+local BossService = require(script.BossService)
 
 DataService.Start()
 PowerService.Start()
+MapService.Start()
 DummyService.Start()
+EnemyService.Start()
+BossService.Start()
 
 print("[PoderesAnime] servidor iniciado")
 ]]></string>
@@ -510,7 +516,8 @@ function Abilities.ShadowStep(ctx: Context)
 	end
 
 	local targetRoot = Combat.GetRoot(best) :: BasePart
-	local behind = targetRoot.CFrame * CFrame.new(0, 0, 3.5)
+	-- distância "atrás" cresce com o tamanho do alvo (chefes são grandes)
+	local behind = targetRoot.CFrame * CFrame.new(0, 0, targetRoot.Size.Z / 2 + 3)
 	VFX.Burst(ctx.Root.Position, ctx.Color, 7, 0.35)
 	ctx.Character:PivotTo(CFrame.lookAt(behind.Position, targetRoot.Position))
 	VFX.Burst(behind.Position, ctx.Color, 9, 0.4)
@@ -538,6 +545,333 @@ return Abilities
       </Item>
       <Item class="ModuleScript" referent="8">
         <Properties>
+          <string name="Name">BossService</string>
+          <string name="Source"><![CDATA[-- BossService: o chefão da arena.
+-- Ataques: Pisão (área), Meteoros (nos jogadores), Investida (avanço em linha).
+-- Com 50% da vida fica FURIOSO: mais rápido, mais meteoros e chama lacaios.
+-- Todos que causaram dano ganham XP quando ele morre.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared:WaitForChild("Net"))
+
+local Combat = require(script.Parent.Combat)
+local VFX = require(script.Parent.VFX)
+local DataService = require(script.Parent.DataService)
+local EnemyUtil = require(script.Parent.EnemyUtil)
+local EnemyService = require(script.Parent.EnemyService)
+local EnemyConfig = require(script.Parent.EnemyConfig)
+
+local BossService = {}
+
+local cfg = EnemyConfig.Boss
+local Notify = Net.Get("Notify")
+
+-- Estado do chefe que o cliente lê para mostrar a barra de vida
+local state = ReplicatedStorage:FindFirstChild("Chefe") :: Configuration
+if not state then
+	state = Instance.new("Configuration")
+	state.Name = "Chefe"
+	state.Parent = ReplicatedStorage
+end
+state:SetAttribute("Name", cfg.Name)
+state:SetAttribute("Active", false)
+state:SetAttribute("Health", 0)
+state:SetAttribute("MaxHealth", cfg.Health)
+state:SetAttribute("Enraged", false)
+state:SetAttribute("ArenaCenter", cfg.ArenaCenter)
+state:SetAttribute("ArenaRadius", cfg.ArenaRadius)
+
+local function announce(text: string, color: Color3?)
+	Notify:FireAllClients(text, color or cfg.Color)
+end
+
+local function insideArena(position: Vector3): boolean
+	local offset = position - cfg.ArenaCenter
+	return Vector3.new(offset.X, 0, offset.Z).Magnitude <= cfg.ArenaRadius + 5
+end
+
+local function playersInArena(): { Player }
+	local list = {}
+	for _, player in Players:GetPlayers() do
+		local root = EnemyUtil.AliveRoot(player)
+		if root and insideArena(root.Position) then
+			table.insert(list, player)
+		end
+	end
+	return list
+end
+
+local function spawnBoss()
+	local rig = EnemyUtil.CreateRig({
+		Name = cfg.Name,
+		Health = cfg.Health,
+		WalkSpeed = cfg.WalkSpeed,
+		Scale = cfg.Scale,
+		BodyColor = cfg.BodyColor,
+		HeadColor = cfg.HeadColor,
+	}, cfg.ArenaCenter)
+	if not rig then
+		return
+	end
+	local humanoid, root, model = rig.Humanoid, rig.Root, rig.Model
+	humanoid:SetAttribute("Boss", true)
+	humanoid:SetAttribute("XPReward", 0) -- o XP é dividido entre todos (abaixo)
+	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff -- usa a barra grande no topo
+	humanoid.NameDisplayDistance = 0
+
+	local highlight = Instance.new("Highlight")
+	highlight.FillColor = cfg.Color
+	highlight.FillTransparency = 0.85
+	highlight.OutlineColor = cfg.Color
+	highlight.Parent = model
+	local light = Instance.new("PointLight")
+	light.Color = cfg.Color
+	light.Range = 30
+	light.Brightness = 2
+	light.Parent = root
+
+	state:SetAttribute("Active", true)
+	state:SetAttribute("Enraged", false)
+	state:SetAttribute("MaxHealth", humanoid.MaxHealth)
+	state:SetAttribute("Health", humanoid.Health)
+	humanoid.HealthChanged:Connect(function(health)
+		state:SetAttribute("Health", math.max(0, health))
+	end)
+
+	announce(("⚠ %s apareceu na Arena do Chefe!"):format(cfg.Name))
+
+	local contributors: { [Player]: number } = {}
+	local enraged = false
+	local lastAttack = os.clock()
+	local lastSummon = 0
+	local emptySince: number? = nil
+	local target: Player? = nil
+
+	local damagedConnection = Combat.OnDamaged(function(attacker, hitHumanoid, dealt)
+		if hitHumanoid == humanoid then
+			contributors[attacker] = (contributors[attacker] or 0) + dealt
+		end
+	end)
+
+	local function alive(): boolean
+		return humanoid.Health > 0 and model.Parent ~= nil
+	end
+
+	-- ATAQUES -------------------------------------------------------------
+
+	local function slam()
+		local a = cfg.Slam
+		humanoid:MoveTo(root.Position)
+		local ground = EnemyUtil.Ground(root.Position)
+		VFX.Ring(ground + Vector3.new(0, 0.2, 0), cfg.Color, a.Radius * 2, a.Windup)
+		rig.PlayAttack()
+		task.wait(a.Windup)
+		if not alive() then
+			return
+		end
+		VFX.Burst(ground, cfg.Color, a.Radius * 2, 0.5)
+		VFX.Ring(ground + Vector3.new(0, 0.3, 0), Color3.new(1, 1, 1), a.Radius * 2.4, 0.5, true)
+		EnemyUtil.HurtPlayersInRadius(ground, a.Radius, a.Damage, true)
+	end
+
+	local function meteors()
+		local a = cfg.Meteor
+		local waves = if enraged then a.EnragedWaves else a.Waves
+		humanoid:MoveTo(root.Position)
+		rig.PlayAttack()
+		for _ = 1, waves do
+			local points = {}
+			for _, player in playersInArena() do
+				local playerRoot = EnemyUtil.AliveRoot(player)
+				if playerRoot then
+					local point = EnemyUtil.Ground(playerRoot.Position)
+					table.insert(points, point)
+					VFX.Ring(point + Vector3.new(0, 0.2, 0), cfg.Color, a.Radius * 2, a.Windup)
+				end
+			end
+			task.wait(a.Windup)
+			if not alive() then
+				return
+			end
+			for _, point in points do
+				VFX.Beam(point + Vector3.new(12, 70, 0), point, cfg.Color, 4, 0.3)
+				VFX.Burst(point, cfg.Color, a.Radius * 2.2, 0.45)
+				EnemyUtil.HurtPlayersInRadius(point, a.Radius, a.Damage, true)
+			end
+			task.wait(0.3)
+		end
+	end
+
+	local function charge(targetRoot: BasePart)
+		local a = cfg.Charge
+		humanoid:MoveTo(root.Position)
+		local start = root.Position
+		local flat = (targetRoot.Position - start) * Vector3.new(1, 0, 1)
+		if flat.Magnitude < 1 then
+			return
+		end
+		local direction = flat.Unit
+		root.CFrame = CFrame.lookAt(start, start + direction)
+
+		-- para antes de paredes/pilares
+		local ignore: { Instance } = { model, VFX.Folder, EnemyUtil.Folder }
+		for _, player in Players:GetPlayers() do
+			if player.Character then
+				table.insert(ignore, player.Character)
+			end
+		end
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = ignore
+		local hit = workspace:Raycast(start, direction * a.Distance, params)
+		local distance = if hit then math.max(0, (hit.Position - start).Magnitude - 6) else a.Distance
+		local finish = start + direction * distance
+
+		-- aviso: linha no chão
+		local ground = EnemyUtil.Ground(start).Y + 0.3
+		VFX.Beam(
+			Vector3.new(start.X, ground, start.Z),
+			Vector3.new(finish.X, ground, finish.Z),
+			cfg.Color,
+			a.Width,
+			a.Windup
+		)
+		task.wait(a.Windup)
+		if not alive() then
+			return
+		end
+
+		rig.PlayAttack()
+		local steps = 10
+		local hitPlayers: { [Player]: boolean } = {}
+		for i = 1, steps do
+			local point = start:Lerp(finish, i / steps)
+			model:PivotTo(CFrame.lookAt(point, point + direction))
+			for _, player in Players:GetPlayers() do
+				local playerRoot = EnemyUtil.AliveRoot(player)
+				if playerRoot and not hitPlayers[player] then
+					local offset = (playerRoot.Position - point) * Vector3.new(1, 0, 1)
+					if offset.Magnitude <= a.Width then
+						hitPlayers[player] = true
+						EnemyUtil.HurtPlayer(player, a.Damage)
+					end
+				end
+			end
+			task.wait(0.03)
+		end
+		VFX.Burst(finish, cfg.Color, 14, 0.4)
+	end
+
+	local function summon()
+		local a = cfg.Summon
+		announce(cfg.Name .. " chamou reforços!")
+		VFX.Burst(root.Position, cfg.Color, 30, 0.6)
+		for i = 1, a.Count do
+			local angle = (i / a.Count) * math.pi * 2
+			local position = root.Position + Vector3.new(math.cos(angle) * 12, 0, math.sin(angle) * 12)
+			EnemyService.Spawn(a.Type, EnemyUtil.Ground(position), cfg.ArenaCenter, cfg.ArenaRadius)
+		end
+	end
+
+	local function enrage()
+		enraged = true
+		state:SetAttribute("Enraged", true)
+		Combat.SetBaseSpeed(humanoid, cfg.EnragedWalkSpeed)
+		highlight.FillTransparency = 0.5
+		VFX.Burst(root.Position, cfg.Color, 40, 0.8)
+		announce(("🔥 %s ficou FURIOSO!"):format(cfg.Name))
+	end
+
+	-- MORTE ---------------------------------------------------------------
+
+	humanoid.Died:Connect(function()
+		state:SetAttribute("Active", false)
+		state:SetAttribute("Health", 0)
+		announce(("🏆 %s foi derrotado!"):format(cfg.Name), Color3.fromRGB(255, 220, 80))
+		for player, dealt in contributors do
+			if player.Parent and dealt > 0 then
+				DataService.AddXP(player, cfg.XPReward)
+				Notify:FireClient(player, ("Recompensa do chefe: +%d XP"):format(cfg.XPReward), Color3.fromRGB(255, 220, 80))
+			end
+		end
+		task.delay(4, function()
+			model:Destroy()
+		end)
+		task.delay(cfg.RespawnTime, spawnBoss)
+		task.wait(cfg.RespawnTime - 10)
+		announce(("%s volta em 10 segundos..."):format(cfg.Name))
+	end)
+
+	-- CÉREBRO -------------------------------------------------------------
+
+	while alive() do
+		task.wait(0.2)
+
+		if not enraged and humanoid.Health <= humanoid.MaxHealth * cfg.EnrageAt then
+			enrage()
+		end
+
+		-- Ninguém na arena por 6s: volta ao centro e recupera a vida
+		local fighters = playersInArena()
+		if #fighters == 0 then
+			emptySince = emptySince or os.clock()
+			if os.clock() - (emptySince :: number) > 6 then
+				humanoid:MoveTo(cfg.ArenaCenter)
+				if humanoid.Health < humanoid.MaxHealth then
+					humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + humanoid.MaxHealth * 0.02)
+				elseif next(contributors) then
+					table.clear(contributors)
+				end
+			end
+			continue
+		end
+		emptySince = nil
+
+		-- Alvo: o atual, se continuar na arena; senão o mais próximo
+		local targetRoot = EnemyUtil.AliveRoot(target)
+		if not targetRoot or not insideArena(targetRoot.Position) then
+			target, targetRoot = EnemyUtil.NearestPlayer(root.Position, cfg.ArenaRadius * 3, insideArena)
+		end
+		if not targetRoot then
+			continue
+		end
+
+		local distance = ((targetRoot.Position - root.Position) * Vector3.new(1, 0, 1)).Magnitude
+		local cooldown = if enraged then cfg.EnragedAttackCooldown else cfg.AttackCooldown
+
+		if os.clock() - lastAttack >= cooldown then
+			lastAttack = os.clock()
+			if enraged and os.clock() - lastSummon >= cfg.Summon.Cooldown then
+				lastSummon = os.clock()
+				summon()
+			elseif distance <= cfg.Slam.Radius * 0.8 then
+				slam()
+			elseif math.random() < 0.5 then
+				meteors()
+			else
+				charge(targetRoot)
+			end
+			lastAttack = os.clock() -- a recarga conta a partir do fim do ataque
+		elseif distance > cfg.Slam.Radius * 0.5 then
+			humanoid:MoveTo(targetRoot.Position)
+		end
+	end
+
+	damagedConnection()
+end
+
+function BossService.Start()
+	task.spawn(spawnBoss)
+end
+
+return BossService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="9">
+        <Properties>
           <string name="Name">Combat</string>
           <string name="Source"><![CDATA[-- Combat: encontrar alvos, aplicar dano, lentidão/congelamento e dar XP.
 local Players = game:GetService("Players")
@@ -555,6 +889,20 @@ local XP_PER_DAMAGE = 0.5
 local XP_PER_KILL = 30
 
 local DamageNumber = Net.Get("DamageNumber")
+
+-- Funções chamadas sempre que um jogador causa dano: (atacante, humanoid, dano)
+-- Os inimigos usam isso para "mirar" em quem bateu neles.
+local damagedCallbacks: { (Player, Humanoid, number) -> () } = {}
+-- Retorna uma função que, chamada, para de ouvir.
+function Combat.OnDamaged(callback: (Player, Humanoid, number) -> ()): () -> ()
+	table.insert(damagedCallbacks, callback)
+	return function()
+		local index = table.find(damagedCallbacks, callback)
+		if index then
+			table.remove(damagedCallbacks, index)
+		end
+	end
+end
 
 -- Pode "attacker" machucar este modelo?
 function Combat.CanDamage(attacker: Player, model: Model): boolean
@@ -634,10 +982,17 @@ function Combat.Damage(attacker: Player, humanoid: Humanoid, baseDamage: number,
 	end
 
 	DataService.AddXP(attacker, dealt * XP_PER_DAMAGE)
+	for _, callback in damagedCallbacks do
+		task.spawn(callback, attacker, humanoid, dealt)
+	end
 	if humanoid.Health <= 0 then
-		DataService.AddXP(attacker, XP_PER_KILL)
-		local name = humanoid.Parent and humanoid.Parent.Name or "?"
-		Net.Get("Notify"):FireClient(attacker, ("Você derrotou %s! +%d XP"):format(name, XP_PER_KILL))
+		-- Inimigos podem definir o XP do abate com o atributo "XPReward"
+		local reward = humanoid:GetAttribute("XPReward") or XP_PER_KILL
+		if reward > 0 then
+			DataService.AddXP(attacker, reward)
+			local name = humanoid.Parent and humanoid.Parent.Name or "?"
+			Net.Get("Notify"):FireClient(attacker, ("Você derrotou %s! +%d XP"):format(name, reward))
+		end
 	end
 	return dealt
 end
@@ -646,6 +1001,11 @@ end
 local slowTokens: { [Humanoid]: {} } = setmetatable({}, { __mode = "k" }) :: any
 
 function Combat.Slow(humanoid: Humanoid, factor: number, duration: number)
+	-- Chefes não congelam: no máximo ficam 30% mais lentos, pela metade do tempo
+	if humanoid:GetAttribute("Boss") then
+		factor = math.max(factor, 0.7)
+		duration *= 0.5
+	end
 	local base = humanoid:GetAttribute("BaseWalkSpeed")
 	if not base then
 		base = humanoid.WalkSpeed
@@ -670,12 +1030,21 @@ function Combat.Slow(humanoid: Humanoid, factor: number, duration: number)
 
 	task.delay(duration, function()
 		if slowTokens[humanoid] == token and humanoid.Parent then
-			humanoid.WalkSpeed = base
+			-- lê de novo: a velocidade base pode ter mudado (ex.: chefe furioso)
+			humanoid.WalkSpeed = humanoid:GetAttribute("BaseWalkSpeed") or base
 			humanoid.JumpHeight = baseJump
 			humanoid:SetAttribute("Frozen", nil)
 			slowTokens[humanoid] = nil
 		end
 	end)
+end
+
+-- Muda a velocidade normal de um Humanoid sem atrapalhar uma lentidão ativa
+function Combat.SetBaseSpeed(humanoid: Humanoid, speed: number)
+	humanoid:SetAttribute("BaseWalkSpeed", speed)
+	if not slowTokens[humanoid] then
+		humanoid.WalkSpeed = speed
+	end
 end
 
 function Combat.Heal(humanoid: Humanoid, amount: number)
@@ -688,7 +1057,7 @@ return Combat
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="9">
+      <Item class="ModuleScript" referent="10">
         <Properties>
           <string name="Name">DataService</string>
           <string name="Source"><![CDATA[-- DataService: salva/carrega Nível, XP e Poder escolhido com DataStore.
@@ -830,7 +1199,7 @@ return DataService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="10">
+      <Item class="ModuleScript" referent="11">
         <Properties>
           <string name="Name">DummyService</string>
           <string name="Source"><![CDATA[-- DummyService: cria bonecos de treino que renascem depois de derrotados.
@@ -921,7 +1290,682 @@ return DummyService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="11">
+      <Item class="ModuleScript" referent="12">
+        <Properties>
+          <string name="Name">EnemyConfig</string>
+          <string name="Source"><![CDATA[-- EnemyConfig: TODA a configuração de inimigos e do chefão fica aqui.
+-- Mude vida, dano, velocidade e XP à vontade.
+
+local EnemyConfig = {}
+
+EnemyConfig.Types = {
+	Lacaio = {
+		Name = "Lacaio Sombrio",
+		Health = 120,
+		WalkSpeed = 14,
+		Damage = 10,
+		AttackRange = 5.5,
+		AttackCooldown = 1.3,
+		AggroRange = 45,
+		XP = 40,
+		Scale = 1,
+		BodyColor = Color3.fromRGB(55, 35, 75),
+		HeadColor = Color3.fromRGB(90, 60, 120),
+	},
+	Brutamontes = {
+		Name = "Brutamontes",
+		Health = 320,
+		WalkSpeed = 11,
+		Damage = 24,
+		AttackRange = 8,
+		AttackCooldown = 2,
+		AggroRange = 40,
+		XP = 90,
+		Scale = 1.5,
+		BodyColor = Color3.fromRGB(110, 40, 35),
+		HeadColor = Color3.fromRGB(150, 60, 50),
+	},
+	Arqueiro = {
+		Name = "Arqueiro Espectral",
+		Ranged = true, -- ataca de longe com projéteis
+		Health = 90,
+		WalkSpeed = 13,
+		Damage = 12,
+		AttackRange = 45,
+		KeepDistance = 16, -- foge se o jogador chegar mais perto que isso
+		ProjectileSpeed = 70,
+		AttackCooldown = 2.2,
+		AggroRange = 55,
+		XP = 55,
+		Scale = 1,
+		BodyColor = Color3.fromRGB(40, 90, 80),
+		HeadColor = Color3.fromRGB(120, 220, 200),
+	},
+}
+
+EnemyConfig.Camp = {
+	Name = "Acampamento Sombrio",
+	Center = Vector3.new(140, 0, -20),
+	Radius = 40, -- área onde os inimigos nascem
+	Leash = 80, -- não perseguem jogadores além dessa distância do centro
+	RespawnTime = 8,
+	Spawns = {
+		{ Type = "Lacaio", Count = 5 },
+		{ Type = "Arqueiro", Count = 3 },
+		{ Type = "Brutamontes", Count = 2 },
+	},
+}
+
+EnemyConfig.Boss = {
+	Name = "Shogun do Abismo",
+	Health = 3000,
+	Scale = 3,
+	WalkSpeed = 12,
+	EnragedWalkSpeed = 17,
+	Damage = 30, -- dano do golpe corpo a corpo
+	ArenaCenter = Vector3.new(-150, 0, -150),
+	ArenaRadius = 60,
+	RespawnTime = 120,
+	XPReward = 500, -- XP para TODOS que causaram dano
+	Color = Color3.fromRGB(220, 30, 60),
+	BodyColor = Color3.fromRGB(30, 20, 30),
+	HeadColor = Color3.fromRGB(170, 25, 45),
+	AttackCooldown = 2.6,
+	EnragedAttackCooldown = 1.6,
+	EnrageAt = 0.5, -- fica furioso com 50% da vida
+
+	Slam = { Damage = 35, Radius = 18, Windup = 0.9 }, -- pisão em área
+	Meteor = { Damage = 28, Radius = 8, Windup = 1.2, Waves = 1, EnragedWaves = 3 }, -- meteoros nos jogadores
+	Charge = { Damage = 30, Distance = 55, Width = 8, Windup = 0.7 }, -- investida
+	Summon = { Type = "Lacaio", Count = 3, Cooldown = 25 }, -- chama lacaios (só furioso)
+}
+
+return EnemyConfig
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="13">
+        <Properties>
+          <string name="Name">EnemyService</string>
+          <string name="Source"><![CDATA[-- EnemyService: inimigos do acampamento. Eles andam, perseguem, atacam e renascem.
+local Combat = require(script.Parent.Combat)
+local VFX = require(script.Parent.VFX)
+local EnemyUtil = require(script.Parent.EnemyUtil)
+local EnemyConfig = require(script.Parent.EnemyConfig)
+
+local EnemyService = {}
+
+type Enemy = {
+	Rig: EnemyUtil.Rig,
+	Def: { [string]: any },
+	Home: Vector3, -- centro da área que ele protege
+	Leash: number,
+	Target: Player?,
+	LastAttack: number,
+}
+
+local enemies: { [Humanoid]: Enemy } = {}
+
+local function randomPointInCamp(): Vector3
+	local camp = EnemyConfig.Camp
+	local angle = math.random() * math.pi * 2
+	local distance = math.sqrt(math.random()) * camp.Radius
+	return camp.Center + Vector3.new(math.cos(angle) * distance, 0, math.sin(angle) * distance)
+end
+
+local function faceTowards(root: BasePart, position: Vector3)
+	root.CFrame = CFrame.lookAt(root.Position, Vector3.new(position.X, root.Position.Y, position.Z))
+end
+
+local function meleeAttack(enemy: Enemy, targetRoot: BasePart)
+	local rig, def = enemy.Rig, enemy.Def
+	rig.Humanoid:MoveTo(rig.Root.Position)
+	faceTowards(rig.Root, targetRoot.Position)
+	rig.PlayAttack()
+	task.wait(0.35) -- tempo para o jogador reagir
+	if rig.Humanoid.Health <= 0 or rig.Humanoid:GetAttribute("Frozen") then
+		return
+	end
+	local hitPoint = rig.Root.Position + rig.Root.CFrame.LookVector * (def.AttackRange * 0.5)
+	VFX.Burst(hitPoint, def.HeadColor, def.AttackRange * 1.2, 0.25)
+	EnemyUtil.HurtPlayersInRadius(hitPoint, def.AttackRange * 0.75, def.Damage)
+end
+
+local function rangedAttack(enemy: Enemy, targetRoot: BasePart)
+	local rig, def = enemy.Rig, enemy.Def
+	rig.Humanoid:MoveTo(rig.Root.Position)
+	faceTowards(rig.Root, targetRoot.Position)
+	rig.PlayAttack()
+	task.wait(0.3)
+	if rig.Humanoid.Health <= 0 or rig.Humanoid:GetAttribute("Frozen") or not targetRoot.Parent then
+		return
+	end
+	-- mira um pouco à frente de quem está correndo
+	local origin = rig.Root.Position + Vector3.new(0, 1.5, 0) + rig.Root.CFrame.LookVector * 2
+	local travelTime = (targetRoot.Position - origin).Magnitude / def.ProjectileSpeed
+	local predicted = targetRoot.Position + targetRoot.AssemblyLinearVelocity * travelTime * 0.6
+	EnemyUtil.FireProjectile(origin, predicted, def.ProjectileSpeed, def.Damage, def.HeadColor)
+end
+
+-- Cérebro do inimigo: roda enquanto ele estiver vivo
+local function think(enemy: Enemy)
+	local rig, def = enemy.Rig, enemy.Def
+	local humanoid, root = rig.Humanoid, rig.Root
+
+	local function insideLeash(position: Vector3): boolean
+		return (position - enemy.Home).Magnitude <= enemy.Leash
+	end
+
+	while humanoid.Health > 0 and rig.Model.Parent do
+		task.wait(0.2)
+		if humanoid:GetAttribute("Frozen") then
+			continue
+		end
+
+		-- Mantém o alvo atual se ainda for válido; senão procura outro
+		local targetRoot = EnemyUtil.AliveRoot(enemy.Target)
+		if
+			not targetRoot
+			or not insideLeash(targetRoot.Position)
+			or (targetRoot.Position - root.Position).Magnitude > def.AggroRange * 1.5
+		then
+			enemy.Target, targetRoot = EnemyUtil.NearestPlayer(root.Position, def.AggroRange, insideLeash)
+		end
+
+		if not targetRoot then
+			-- Sem alvo: volta para perto de casa
+			if (root.Position - enemy.Home).Magnitude > enemy.Leash * 0.5 then
+				humanoid:MoveTo(enemy.Home)
+			end
+			continue
+		end
+
+		local distance = (targetRoot.Position - root.Position).Magnitude
+		local ready = os.clock() - enemy.LastAttack >= def.AttackCooldown
+
+		if def.Ranged then
+			if distance < def.KeepDistance then
+				-- muito perto: recua
+				local away = (root.Position - targetRoot.Position) * Vector3.new(1, 0, 1)
+				if away.Magnitude > 0.1 then
+					humanoid:MoveTo(root.Position + away.Unit * 12)
+				end
+			elseif distance <= def.AttackRange and ready then
+				enemy.LastAttack = os.clock()
+				rangedAttack(enemy, targetRoot)
+			elseif distance > def.AttackRange * 0.8 then
+				humanoid:MoveTo(targetRoot.Position)
+			end
+		else
+			if distance <= def.AttackRange then
+				if ready then
+					enemy.LastAttack = os.clock()
+					meleeAttack(enemy, targetRoot)
+				end
+			else
+				humanoid:MoveTo(targetRoot.Position)
+			end
+		end
+	end
+end
+
+-- Cria um inimigo. Usado também pelo chefão para invocar lacaios.
+-- onDeath é chamado quando ele morre (para renascer, se quiser).
+function EnemyService.Spawn(typeName: string, position: Vector3, home: Vector3, leash: number, onDeath: (() -> ())?)
+	local def = EnemyConfig.Types[typeName]
+	if not def then
+		warn("Tipo de inimigo desconhecido:", typeName)
+		return
+	end
+	local rig = EnemyUtil.CreateRig(def, position)
+	if not rig then
+		return
+	end
+	rig.Humanoid:SetAttribute("XPReward", def.XP)
+
+	local enemy: Enemy = {
+		Rig = rig,
+		Def = def,
+		Home = home,
+		Leash = leash,
+		Target = nil,
+		LastAttack = 0,
+	}
+	enemies[rig.Humanoid] = enemy
+
+	rig.Humanoid.Died:Connect(function()
+		enemies[rig.Humanoid] = nil
+		task.delay(3, function()
+			rig.Model:Destroy()
+		end)
+		if onDeath then
+			onDeath()
+		end
+	end)
+
+	task.spawn(think, enemy)
+	return rig
+end
+
+function EnemyService.Start()
+	-- Quem apanha passa a perseguir quem bateu
+	Combat.OnDamaged(function(attacker, humanoid)
+		local enemy = enemies[humanoid]
+		if enemy then
+			enemy.Target = attacker
+		end
+	end)
+
+	local camp = EnemyConfig.Camp
+	local function spawnCampEnemy(typeName: string)
+		EnemyService.Spawn(typeName, randomPointInCamp(), camp.Center, camp.Leash, function()
+			task.wait(camp.RespawnTime)
+			spawnCampEnemy(typeName)
+		end)
+	end
+
+	for _, entry in camp.Spawns do
+		for _ = 1, entry.Count do
+			task.spawn(spawnCampEnemy, entry.Type)
+		end
+	end
+end
+
+return EnemyService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="14">
+        <Properties>
+          <string name="Name">EnemyUtil</string>
+          <string name="Source"><![CDATA[-- EnemyUtil: peças em comum entre inimigos e chefão.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Net = require(Shared:WaitForChild("Net"))
+
+local VFX = require(script.Parent.VFX)
+
+local EnemyUtil = {}
+
+local folder = workspace:FindFirstChild("Inimigos")
+if not folder then
+	folder = Instance.new("Folder")
+	folder.Name = "Inimigos"
+	folder.Parent = workspace
+end
+EnemyUtil.Folder = folder
+
+local DamageNumber = Net.Get("DamageNumber")
+local HURT_COLOR = Color3.fromRGB(255, 70, 70)
+
+-- Animações padrão do Roblox (R15)
+local ANIMATIONS = {
+	Idle = "rbxassetid://507766666",
+	Walk = "rbxassetid://507777826",
+	Attack = "rbxassetid://522635514",
+}
+
+export type Rig = {
+	Model: Model,
+	Humanoid: Humanoid,
+	Root: BasePart,
+	PlayAttack: () -> (),
+}
+
+-- Cria um personagem R15 com as cores dadas, já no mundo.
+function EnemyUtil.CreateRig(def: { [string]: any }, position: Vector3): Rig?
+	local description = Instance.new("HumanoidDescription")
+	description.HeadColor = def.HeadColor
+	description.TorsoColor = def.BodyColor
+	description.LeftArmColor = def.BodyColor
+	description.RightArmColor = def.BodyColor
+	description.LeftLegColor = def.BodyColor
+	description.RightLegColor = def.BodyColor
+
+	local ok, model = pcall(function()
+		return Players:CreateHumanoidModelFromDescription(description, Enum.HumanoidRigType.R15)
+	end)
+	if not ok or not model then
+		warn("[EnemyUtil] não foi possível criar o personagem:", model)
+		return nil
+	end
+
+	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
+	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
+	model.Name = def.Name
+	humanoid.DisplayName = def.Name
+	humanoid.MaxHealth = def.Health
+	humanoid.Health = def.Health
+	humanoid.WalkSpeed = def.WalkSpeed
+	humanoid:SetAttribute("BaseWalkSpeed", def.WalkSpeed)
+	humanoid:SetAttribute("Enemy", true)
+
+	if def.Scale and def.Scale ~= 1 then
+		model:ScaleTo(def.Scale)
+	end
+
+	model:PivotTo(CFrame.new(position + Vector3.new(0, 3 * (def.Scale or 1), 0)))
+	model.Parent = folder
+	pcall(function()
+		root:SetNetworkOwner(nil) -- o servidor controla a física (evita "teleporte" e trapaça)
+	end)
+
+	-- Animações
+	local animator = humanoid:FindFirstChildOfClass("Animator")
+	if not animator then
+		animator = Instance.new("Animator")
+		animator.Parent = humanoid
+	end
+	local function load(id: string, looped: boolean): AnimationTrack?
+		local animation = Instance.new("Animation")
+		animation.AnimationId = id
+		local loaded, track = pcall(function()
+			return (animator :: Animator):LoadAnimation(animation)
+		end)
+		if loaded and track then
+			track.Looped = looped
+			return track
+		end
+		return nil
+	end
+	local idle = load(ANIMATIONS.Idle, true)
+	local walk = load(ANIMATIONS.Walk, true)
+	local attack = load(ANIMATIONS.Attack, false)
+	if idle then
+		idle:Play()
+	end
+	humanoid.Running:Connect(function(speed)
+		if speed > 0.5 then
+			if walk and not walk.IsPlaying then
+				walk:Play(0.2)
+				if idle then
+					idle:Stop(0.2)
+				end
+			end
+			if walk then
+				walk:AdjustSpeed(speed / 14)
+			end
+		elseif walk and walk.IsPlaying then
+			walk:Stop(0.2)
+			if idle then
+				idle:Play(0.2)
+			end
+		end
+	end)
+
+	return {
+		Model = model,
+		Humanoid = humanoid,
+		Root = root,
+		PlayAttack = function()
+			if attack then
+				attack:Play(0.05)
+			end
+		end,
+	}
+end
+
+-- Jogador vivo mais próximo. "filter(posição)" pode recusar jogadores fora da área.
+function EnemyUtil.NearestPlayer(from: Vector3, range: number, filter: ((Vector3) -> boolean)?): (Player?, BasePart?)
+	local bestPlayer, bestRoot, bestDistance = nil, nil, range
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if humanoid and root and humanoid.Health > 0 then
+			local distance = (root.Position - from).Magnitude
+			if distance <= bestDistance and (not filter or filter(root.Position)) then
+				bestPlayer, bestRoot, bestDistance = player, root, distance
+			end
+		end
+	end
+	return bestPlayer, bestRoot
+end
+
+-- Raiz do personagem de um jogador, se ele estiver vivo
+function EnemyUtil.AliveRoot(player: Player?): BasePart?
+	local character = player and player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if humanoid and humanoid.Health > 0 then
+		return character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	end
+	return nil
+end
+
+-- Causa dano a um jogador (respeita escudo e ForceField)
+function EnemyUtil.HurtPlayer(player: Player, amount: number)
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not humanoid or humanoid.Health <= 0 then
+		return
+	end
+	local reduction = humanoid:GetAttribute("DamageReduction") or 0
+	local damage = math.max(1, math.floor(amount * (1 - reduction) + 0.5))
+	local before = humanoid.Health
+	humanoid:TakeDamage(damage)
+	local dealt = before - humanoid.Health
+	if dealt > 0 and root then
+		DamageNumber:FireClient(player, root.Position + Vector3.new(0, 3, 0), math.floor(dealt), HURT_COLOR)
+	end
+end
+
+-- Fere todos os jogadores dentro do raio. "flat" ignora a altura (ataques no chão).
+function EnemyUtil.HurtPlayersInRadius(center: Vector3, radius: number, amount: number, flat: boolean?)
+	for _, player in Players:GetPlayers() do
+		local root = EnemyUtil.AliveRoot(player)
+		if root then
+			local offset = root.Position - center
+			local hit
+			if flat then
+				hit = Vector3.new(offset.X, 0, offset.Z).Magnitude <= radius and math.abs(offset.Y) < 10
+			else
+				hit = offset.Magnitude <= radius
+			end
+			if hit then
+				EnemyUtil.HurtPlayer(player, amount)
+			end
+		end
+	end
+end
+
+-- Chão abaixo de um ponto (ignora personagens e efeitos)
+function EnemyUtil.Ground(position: Vector3): Vector3
+	local ignore: { Instance } = { VFX.Folder, folder }
+	for _, player in Players:GetPlayers() do
+		if player.Character then
+			table.insert(ignore, player.Character)
+		end
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = ignore
+	local hit = workspace:Raycast(position + Vector3.new(0, 20, 0), Vector3.new(0, -80, 0), params)
+	return if hit then hit.Position else Vector3.new(position.X, 0, position.Z)
+end
+
+-- Projétil de inimigo que fere o primeiro jogador que tocar
+function EnemyUtil.FireProjectile(origin: Vector3, target: Vector3, speed: number, damage: number, color: Color3)
+	local direction = target - origin
+	direction = if direction.Magnitude > 0.1 then direction.Unit else Vector3.new(0, 0, -1)
+	local ball = VFX.Ball(origin, 1.4, color)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { VFX.Folder, folder }
+	local position = origin
+	local traveled = 0
+
+	local connection: RBXScriptConnection
+	connection = RunService.Heartbeat:Connect(function(dt)
+		local step = speed * dt
+		local hit = workspace:Raycast(position, direction * step, params)
+		local nextPosition = if hit then hit.Position else position + direction * step
+		traveled += step
+
+		local victim: Player? = nil
+		if hit then
+			local model = hit.Instance:FindFirstAncestorOfClass("Model")
+			victim = model and Players:GetPlayerFromCharacter(model)
+		end
+
+		if hit or traveled > 150 then
+			connection:Disconnect()
+			ball:Destroy()
+			VFX.Burst(nextPosition, color, 5, 0.3)
+			if victim then
+				EnemyUtil.HurtPlayer(victim, damage)
+			end
+			return
+		end
+		position = nextPosition
+		ball.CFrame = CFrame.new(position)
+	end)
+end
+
+return EnemyUtil
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="15">
+        <Properties>
+          <string name="Name">MapService</string>
+          <string name="Source"><![CDATA[-- MapService: monta as áreas do mapa por código (acampamento, arena do chefe e placas).
+-- Quando quiser um mapa feito à mão no Studio, é só apagar a chamada no init.
+local EnemyConfig = require(script.Parent.EnemyConfig)
+
+local MapService = {}
+
+local folder = Instance.new("Folder")
+folder.Name = "Mapa"
+folder.Parent = workspace
+
+local function part(props: { [string]: any }): Part
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	for k, v in props do
+		(p :: any)[k] = v
+	end
+	p.Parent = folder
+	return p
+end
+
+-- Disco colorido no chão
+local function floorDisc(center: Vector3, radius: number, color: Color3, material: Enum.Material, lift: number?)
+	part({
+		Name = "Chao",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(1, radius * 2, radius * 2),
+		CFrame = CFrame.new(center.X, -0.4 + (lift or 0), center.Z) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = color,
+		Material = material,
+	})
+end
+
+-- Placa flutuante com texto
+local function sign(position: Vector3, text: string, color: Color3)
+	local anchor = part({
+		Name = "Placa",
+		Size = Vector3.one,
+		Position = position,
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+	})
+	local billboard = Instance.new("BillboardGui")
+	billboard.Size = UDim2.fromOffset(320, 60)
+	billboard.MaxDistance = 400
+	billboard.Parent = anchor
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.GothamBlack
+	label.TextScaled = true
+	label.TextColor3 = color
+	label.TextStrokeTransparency = 0.2
+	label.Text = text
+	label.Parent = billboard
+end
+
+-- Seta no chão apontando de "from" para "to"
+local function path(from: Vector3, to: Vector3, color: Color3)
+	local flatFrom = Vector3.new(from.X, 0.03, from.Z)
+	local flatTo = Vector3.new(to.X, 0.03, to.Z)
+	local length = (flatTo - flatFrom).Magnitude
+	part({
+		Name = "Caminho",
+		Size = Vector3.new(6, 0.1, length),
+		CFrame = CFrame.lookAt((flatFrom + flatTo) / 2, flatTo),
+		Color = color,
+		Material = Enum.Material.Cobblestone,
+		CanCollide = false,
+	})
+end
+
+function MapService.Start()
+	local spawnPoint = Vector3.new(0, 0, 30)
+
+	-- Área de treino
+	sign(Vector3.new(0, 12, -25), "Bonecos de Treino", Color3.fromRGB(230, 200, 150))
+
+	-- Acampamento
+	local camp = EnemyConfig.Camp
+	floorDisc(camp.Center, camp.Radius + 8, Color3.fromRGB(45, 35, 55), Enum.Material.Ground)
+	sign(camp.Center + Vector3.new(0, 18, 0), "⚔ " .. camp.Name, Color3.fromRGB(190, 130, 255))
+	path(spawnPoint, camp.Center + (spawnPoint - camp.Center).Unit * (camp.Radius + 8), Color3.fromRGB(90, 80, 90))
+	-- algumas tendas/rochas para dar cobertura dos arqueiros
+	for i = 1, 6 do
+		local angle = (i / 6) * math.pi * 2 + 0.4
+		local position = camp.Center + Vector3.new(math.cos(angle), 0, math.sin(angle)) * (camp.Radius * 0.6)
+		part({
+			Name = "Rocha",
+			Size = Vector3.new(6, 5, 6),
+			CFrame = CFrame.new(position + Vector3.new(0, 2.5, 0)) * CFrame.Angles(0, angle, 0.15),
+			Color = Color3.fromRGB(70, 65, 75),
+			Material = Enum.Material.Rock,
+		})
+	end
+
+	-- Arena do chefe
+	local boss = EnemyConfig.Boss
+	local center = boss.ArenaCenter
+	floorDisc(center, boss.ArenaRadius + 4, Color3.fromRGB(40, 20, 25), Enum.Material.Basalt)
+	floorDisc(center, boss.ArenaRadius - 6, Color3.fromRGB(70, 25, 30), Enum.Material.CrackedLava, 0.05)
+	sign(center + Vector3.new(0, 40, 0), "👹 Arena do Chefe", boss.Color)
+	path(spawnPoint, center + (spawnPoint - center).Unit * (boss.ArenaRadius + 4), Color3.fromRGB(90, 50, 50))
+
+	local pillars = 10
+	for i = 1, pillars do
+		local angle = (i / pillars) * math.pi * 2
+		local position = center + Vector3.new(math.cos(angle), 0, math.sin(angle)) * boss.ArenaRadius
+		part({
+			Name = "Pilar",
+			Size = Vector3.new(4, 22, 4),
+			Position = position + Vector3.new(0, 11, 0),
+			Color = Color3.fromRGB(35, 30, 35),
+			Material = Enum.Material.Slate,
+		})
+		part({
+			Name = "Chama",
+			Shape = Enum.PartType.Ball,
+			Size = Vector3.one * 3,
+			Position = position + Vector3.new(0, 23.5, 0),
+			Color = boss.Color,
+			Material = Enum.Material.Neon,
+			CanCollide = false,
+		})
+	end
+end
+
+return MapService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="16">
         <Properties>
           <string name="Name">PowerService</string>
           <string name="Source"><![CDATA[-- PowerService: recebe os pedidos do cliente, VALIDA tudo no servidor
@@ -1137,7 +2181,7 @@ return PowerService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="12">
+      <Item class="ModuleScript" referent="17">
         <Properties>
           <string name="Name">VFX</string>
           <string name="Source"><![CDATA[-- VFX: efeitos visuais simples feitos com peças Neon (não precisam de assets).
@@ -1338,15 +2382,15 @@ return VFX
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="13">
+  <Item class="StarterPlayer" referent="18">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="14">
+    <Item class="StarterPlayerScripts" referent="19">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="LocalScript" referent="15">
+      <Item class="LocalScript" referent="20">
         <Properties>
           <string name="Name">Client</string>
           <string name="Source"><![CDATA[-- Cliente: lê o teclado/toque, mira com o mouse e envia os pedidos ao servidor.
@@ -1455,7 +2499,7 @@ task.spawn(function()
 end)
 ]]></string>
         </Properties>
-        <Item class="ModuleScript" referent="16">
+        <Item class="ModuleScript" referent="21">
           <Properties>
             <string name="Name">Hud</string>
             <string name="Source"><![CDATA[-- Hud: toda a interface criada por código (barra de energia, nível, habilidades,
@@ -1676,7 +2720,7 @@ awakenSlot.Name.Text = "Despertar"
 -- Avisos (centro superior)
 local notices = make("Frame", {
 	AnchorPoint = Vector2.new(0.5, 0),
-	Position = UDim2.new(0.5, 0, 0, 70),
+	Position = UDim2.new(0.5, 0, 0, 90),
 	Size = UDim2.fromOffset(500, 200),
 	BackgroundTransparency = 1,
 	Parent = gui,
@@ -1687,6 +2731,72 @@ local notices = make("Frame", {
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	}),
 })
+
+-- Barra de vida do chefão (topo, centro). Aparece quando você está perto da arena.
+local bossFrame = make("Frame", {
+	Name = "Chefe",
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 14),
+	Size = UDim2.fromOffset(460, 60),
+	BackgroundTransparency = 1,
+	Visible = false,
+	Parent = gui,
+})
+local bossName = make("TextLabel", {
+	Size = UDim2.new(1, 0, 0, 26),
+	BackgroundTransparency = 1,
+	Font = Enum.Font.GothamBlack,
+	TextSize = 22,
+	TextColor3 = Color3.fromRGB(255, 90, 110),
+	TextStrokeTransparency = 0.3,
+	Text = "Chefe",
+	Parent = bossFrame,
+})
+local bossBack = make("Frame", {
+	Position = UDim2.fromOffset(0, 30),
+	Size = UDim2.new(1, 0, 0, 22),
+	BackgroundColor3 = Color3.fromRGB(40, 15, 20),
+	Parent = bossFrame,
+}, { corner(6), stroke(Color3.fromRGB(255, 90, 110), 2) })
+local bossFill = make("Frame", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundColor3 = Color3.fromRGB(220, 30, 60),
+	Parent = bossBack,
+}, { corner(6) })
+local bossText = make("TextLabel", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1,
+	Font = FONT,
+	TextSize = 13,
+	TextColor3 = Color3.new(1, 1, 1),
+	TextStrokeTransparency = 0.4,
+	ZIndex = 2,
+	Parent = bossBack,
+})
+local bossState = game:GetService("ReplicatedStorage"):WaitForChild("Chefe", 30)
+
+local function updateBossBar()
+	if not bossState or not bossState:GetAttribute("Active") then
+		bossFrame.Visible = false
+		return
+	end
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local center = bossState:GetAttribute("ArenaCenter") :: Vector3?
+	local radius = bossState:GetAttribute("ArenaRadius") or 60
+	local near = root ~= nil and center ~= nil and (root.Position - center).Magnitude <= radius * 2
+	bossFrame.Visible = near
+	if not near then
+		return
+	end
+	local health = bossState:GetAttribute("Health") or 0
+	local maxHealth = math.max(1, bossState:GetAttribute("MaxHealth") or 1)
+	local enraged = bossState:GetAttribute("Enraged")
+	bossName.Text = (bossState:GetAttribute("Name") or "Chefe") .. (if enraged then "  [FURIOSO]" else "")
+	bossFill.Size = UDim2.fromScale(math.clamp(health / maxHealth, 0, 1), 1)
+	bossFill.BackgroundColor3 = if enraged then Color3.fromRGB(255, 120, 20) else Color3.fromRGB(220, 30, 60)
+	bossText.Text = ("%d / %d"):format(math.ceil(health), maxHealth)
+end
 
 -- Tela de escolha de poder
 local picker = make("Frame", {
@@ -1924,6 +3034,7 @@ end
 
 -- Atualiza barras e cooldowns todo frame
 RunService.RenderStepped:Connect(function()
+	updateBossBar()
 	local energy = player:GetAttribute("Energy") or 0
 	energyFill.Size = UDim2.fromScale(math.clamp(energy / Powers.MaxEnergy, 0, 1), 1)
 	energyText.Text = ("Energia %d / %d"):format(math.floor(energy), Powers.MaxEnergy)
@@ -1962,12 +3073,12 @@ return Hud
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="17">
+  <Item class="Workspace" referent="22">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="NeedsPivotMigration">false</bool>
     </Properties>
-    <Item class="Part" referent="18">
+    <Item class="Part" referent="23">
       <Properties>
         <string name="Name">Baseplate</string>
         <bool name="Anchored">true</bool>
@@ -1988,7 +3099,7 @@ return Hud
         <token name="TopSurface">0</token>
       </Properties>
     </Item>
-    <Item class="SpawnLocation" referent="19">
+    <Item class="SpawnLocation" referent="24">
       <Properties>
         <string name="Name">SpawnLocation</string>
         <bool name="Anchored">true</bool>

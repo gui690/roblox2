@@ -40,6 +40,24 @@ No celular, toque nos botões da barra de baixo (a mira é o centro da tela).
 | ❄️ **Gelo Eterno** | Lança de Gelo (deixa lento) | Prisão Glacial (congela em área) | Muralha Cristalina (escudo -60% de dano) |
 | 🌑 **Sombra Faminta** | Orbe Sombrio (projétil) | Passo Sombrio (aparece atrás do inimigo) | Dreno Vital (área que rouba vida) |
 
+## Inimigos e Chefão
+
+Siga os caminhos de pedra a partir do spawn:
+
+- **⚔ Acampamento Sombrio** (à direita): inimigos que andam, perseguem e atacam, e renascem depois de 8s.
+  - **Lacaio Sombrio**: rápido, ataca corpo a corpo (+40 XP)
+  - **Brutamontes**: grande, lento e bate forte (+90 XP)
+  - **Arqueiro Espectral**: atira de longe e foge se você chegar perto (+55 XP)
+- **👹 Arena do Chefe** (à esquerda): o **Shogun do Abismo** (3000 de vida), com barra de vida no topo da tela.
+  - **Pisão**: círculo vermelho em volta dele, saia de dentro!
+  - **Meteoros**: círculos aparecem embaixo de cada jogador, então corra.
+  - **Investida**: uma linha vermelha mostra o caminho, então saia da frente.
+  - Com 50% de vida fica **FURIOSO**: mais rápido, mais meteoros e chama lacaios.
+  - **Todos** que causaram dano ganham +500 XP. Ele volta 2 minutos depois.
+  - Se todo mundo sair da arena, ele volta ao centro e recupera a vida.
+
+Dica: o Gelo deixa inimigos lentos e congela os normais, mas o chefe só fica um pouco mais lento.
+
 Cada habilidade gasta **energia** (regenera sozinha) e tem **tempo de recarga**.
 Causar dano dá XP; cada nível aumenta o dano em 5%.
 
@@ -57,6 +75,11 @@ src/
     Combat           ← alvos, dano, lentidão/congelamento, XP
     DataService      ← salva nível, XP e poder (DataStore)
     DummyService     ← bonecos de treino
+    EnemyConfig      ← TODA a configuração de inimigos e do chefão (vida, dano, XP...)
+    EnemyService     ← inteligência dos inimigos do acampamento
+    BossService      ← o chefão e seus ataques
+    EnemyUtil        ← criar personagem R15, animações, ferir jogadores
+    MapService       ← acampamento, arena, placas e caminhos
     VFX              ← efeitos visuais
   client/            (StarterPlayerScripts.Client)
     init.client.luau ← teclado, toque e mira
@@ -74,7 +97,6 @@ Para um comportamento totalmente novo, crie uma função com esse nome em `src/s
 
 ## Ideias para os próximos passos
 - Animações de ataque e efeitos com partículas/sons
-- Inimigos (NPCs) que andam e atacam, e chefões
 - Mapa com arena PvP e zona segura
 - Sistema de "girar" poderes aleatórios (gacha) com raridades
 - Loja com Game Pass e ranking (leaderstats)

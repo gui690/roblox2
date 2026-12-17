@@ -216,7 +216,7 @@ awakenSlot.Name.Text = "Despertar"
 -- Avisos (centro superior)
 local notices = make("Frame", {
 	AnchorPoint = Vector2.new(0.5, 0),
-	Position = UDim2.new(0.5, 0, 0, 70),
+	Position = UDim2.new(0.5, 0, 0, 90),
 	Size = UDim2.fromOffset(500, 200),
 	BackgroundTransparency = 1,
 	Parent = gui,
@@ -227,6 +227,72 @@ local notices = make("Frame", {
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	}),
 })
+
+-- Barra de vida do chefão (topo, centro). Aparece quando você está perto da arena.
+local bossFrame = make("Frame", {
+	Name = "Chefe",
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 14),
+	Size = UDim2.fromOffset(460, 60),
+	BackgroundTransparency = 1,
+	Visible = false,
+	Parent = gui,
+})
+local bossName = make("TextLabel", {
+	Size = UDim2.new(1, 0, 0, 26),
+	BackgroundTransparency = 1,
+	Font = Enum.Font.GothamBlack,
+	TextSize = 22,
+	TextColor3 = Color3.fromRGB(255, 90, 110),
+	TextStrokeTransparency = 0.3,
+	Text = "Chefe",
+	Parent = bossFrame,
+})
+local bossBack = make("Frame", {
+	Position = UDim2.fromOffset(0, 30),
+	Size = UDim2.new(1, 0, 0, 22),
+	BackgroundColor3 = Color3.fromRGB(40, 15, 20),
+	Parent = bossFrame,
+}, { corner(6), stroke(Color3.fromRGB(255, 90, 110), 2) })
+local bossFill = make("Frame", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundColor3 = Color3.fromRGB(220, 30, 60),
+	Parent = bossBack,
+}, { corner(6) })
+local bossText = make("TextLabel", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1,
+	Font = FONT,
+	TextSize = 13,
+	TextColor3 = Color3.new(1, 1, 1),
+	TextStrokeTransparency = 0.4,
+	ZIndex = 2,
+	Parent = bossBack,
+})
+local bossState = game:GetService("ReplicatedStorage"):WaitForChild("Chefe", 30)
+
+local function updateBossBar()
+	if not bossState or not bossState:GetAttribute("Active") then
+		bossFrame.Visible = false
+		return
+	end
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local center = bossState:GetAttribute("ArenaCenter") :: Vector3?
+	local radius = bossState:GetAttribute("ArenaRadius") or 60
+	local near = root ~= nil and center ~= nil and (root.Position - center).Magnitude <= radius * 2
+	bossFrame.Visible = near
+	if not near then
+		return
+	end
+	local health = bossState:GetAttribute("Health") or 0
+	local maxHealth = math.max(1, bossState:GetAttribute("MaxHealth") or 1)
+	local enraged = bossState:GetAttribute("Enraged")
+	bossName.Text = (bossState:GetAttribute("Name") or "Chefe") .. (if enraged then "  [FURIOSO]" else "")
+	bossFill.Size = UDim2.fromScale(math.clamp(health / maxHealth, 0, 1), 1)
+	bossFill.BackgroundColor3 = if enraged then Color3.fromRGB(255, 120, 20) else Color3.fromRGB(220, 30, 60)
+	bossText.Text = ("%d / %d"):format(math.ceil(health), maxHealth)
+end
 
 -- Tela de escolha de poder
 local picker = make("Frame", {
@@ -464,6 +530,7 @@ end
 
 -- Atualiza barras e cooldowns todo frame
 RunService.RenderStepped:Connect(function()
+	updateBossBar()
 	local energy = player:GetAttribute("Energy") or 0
 	energyFill.Size = UDim2.fromScale(math.clamp(energy / Powers.MaxEnergy, 0, 1), 1)
 	energyText.Text = ("Energia %d / %d"):format(math.floor(energy), Powers.MaxEnergy)

@@ -15,6 +15,20 @@ local XP_PER_KILL = 30
 
 local DamageNumber = Net.Get("DamageNumber")
 
+-- Funções chamadas sempre que um jogador causa dano: (atacante, humanoid, dano)
+-- Os inimigos usam isso para "mirar" em quem bateu neles.
+local damagedCallbacks: { (Player, Humanoid, number) -> () } = {}
+-- Retorna uma função que, chamada, para de ouvir.
+function Combat.OnDamaged(callback: (Player, Humanoid, number) -> ()): () -> ()
+	table.insert(damagedCallbacks, callback)
+	return function()
+		local index = table.find(damagedCallbacks, callback)
+		if index then
+			table.remove(damagedCallbacks, index)
+		end
+	end
+end
+
 -- Pode "attacker" machucar este modelo?
 function Combat.CanDamage(attacker: Player, model: Model): boolean
 	if model == attacker.Character then
@@ -93,10 +107,17 @@ function Combat.Damage(attacker: Player, humanoid: Humanoid, baseDamage: number,
 	end
 
 	DataService.AddXP(attacker, dealt * XP_PER_DAMAGE)
+	for _, callback in damagedCallbacks do
+		task.spawn(callback, attacker, humanoid, dealt)
+	end
 	if humanoid.Health <= 0 then
-		DataService.AddXP(attacker, XP_PER_KILL)
-		local name = humanoid.Parent and humanoid.Parent.Name or "?"
-		Net.Get("Notify"):FireClient(attacker, ("Você derrotou %s! +%d XP"):format(name, XP_PER_KILL))
+		-- Inimigos podem definir o XP do abate com o atributo "XPReward"
+		local reward = humanoid:GetAttribute("XPReward") or XP_PER_KILL
+		if reward > 0 then
+			DataService.AddXP(attacker, reward)
+			local name = humanoid.Parent and humanoid.Parent.Name or "?"
+			Net.Get("Notify"):FireClient(attacker, ("Você derrotou %s! +%d XP"):format(name, reward))
+		end
 	end
 	return dealt
 end
@@ -105,6 +126,11 @@ end
 local slowTokens: { [Humanoid]: {} } = setmetatable({}, { __mode = "k" }) :: any
 
 function Combat.Slow(humanoid: Humanoid, factor: number, duration: number)
+	-- Chefes não congelam: no máximo ficam 30% mais lentos, pela metade do tempo
+	if humanoid:GetAttribute("Boss") then
+		factor = math.max(factor, 0.7)
+		duration *= 0.5
+	end
 	local base = humanoid:GetAttribute("BaseWalkSpeed")
 	if not base then
 		base = humanoid.WalkSpeed
@@ -129,12 +155,21 @@ function Combat.Slow(humanoid: Humanoid, factor: number, duration: number)
 
 	task.delay(duration, function()
 		if slowTokens[humanoid] == token and humanoid.Parent then
-			humanoid.WalkSpeed = base
+			-- lê de novo: a velocidade base pode ter mudado (ex.: chefe furioso)
+			humanoid.WalkSpeed = humanoid:GetAttribute("BaseWalkSpeed") or base
 			humanoid.JumpHeight = baseJump
 			humanoid:SetAttribute("Frozen", nil)
 			slowTokens[humanoid] = nil
 		end
 	end)
+end
+
+-- Muda a velocidade normal de um Humanoid sem atrapalhar uma lentidão ativa
+function Combat.SetBaseSpeed(humanoid: Humanoid, speed: number)
+	humanoid:SetAttribute("BaseWalkSpeed", speed)
+	if not slowTokens[humanoid] then
+		humanoid.WalkSpeed = speed
+	end
 end
 
 function Combat.Heal(humanoid: Humanoid, amount: number)

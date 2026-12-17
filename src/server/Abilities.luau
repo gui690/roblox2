@@ -214,7 +214,8 @@ function Abilities.ShadowStep(ctx: Context)
 	end
 
 	local targetRoot = Combat.GetRoot(best) :: BasePart
-	local behind = targetRoot.CFrame * CFrame.new(0, 0, 3.5)
+	-- distância "atrás" cresce com o tamanho do alvo (chefes são grandes)
+	local behind = targetRoot.CFrame * CFrame.new(0, 0, targetRoot.Size.Z / 2 + 3)
 	VFX.Burst(ctx.Root.Position, ctx.Color, 7, 0.35)
 	ctx.Character:PivotTo(CFrame.lookAt(behind.Position, targetRoot.Position))
 	VFX.Burst(behind.Position, ctx.Color, 9, 0.4)
