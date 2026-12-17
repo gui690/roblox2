@@ -36,6 +36,7 @@ local loaded: { [Player]: boolean } = {}
 -- Se o carregamento falhou, NÃO salvamos (senão apagaríamos o progresso real)
 local saveBlocked: { [Player]: boolean } = {}
 local receipts: { [Player]: { string } } = {}
+local questData: { [Player]: { [string]: any } } = {}
 local loadedEvent = Instance.new("BindableEvent")
 
 local function key(player: Player): string
@@ -106,6 +107,7 @@ function DataService.Load(player: Player)
 	end
 
 	receipts[player] = if typeof(data.Receipts) == "table" then data.Receipts else {}
+	questData[player] = if typeof(data.Quests) == "table" then data.Quests else {}
 
 	player:SetAttribute("Level", tonumber(data.Level) or 1)
 	player:SetAttribute("XP", tonumber(data.XP) or 0)
@@ -135,6 +137,7 @@ function DataService.Save(player: Player): boolean
 		Kills = player:GetAttribute("Kills"),
 		BossKills = player:GetAttribute("BossKills"),
 		Receipts = receipts[player],
+		Quests = questData[player],
 	}
 	local ok = withRetries(function()
 		store:SetAsync(key(player), data)
@@ -142,7 +145,6 @@ function DataService.Save(player: Player): boolean
 	return ok
 end
 
--- Compras de Robux já entregues (evita entregar a mesma compra duas vezes)
 -- true se os dados deste jogador podem ser gravados (carregaram direito)
 function DataService.CanSave(player: Player): boolean
 	return store ~= nil and loaded[player] == true and not saveBlocked[player]
@@ -156,6 +158,12 @@ function DataService.AddStat(player: Player, stat: string, amount: number)
 	player:SetAttribute(stat, (player:GetAttribute(stat) or 0) + amount)
 end
 
+-- Tabela salva das missões diárias (o QuestService lê e altera diretamente)
+function DataService.GetQuestData(player: Player): { [string]: any }?
+	return questData[player]
+end
+
+-- Compras de Robux já entregues (evita entregar a mesma compra duas vezes)
 function DataService.HasReceipt(player: Player, purchaseId: string): boolean
 	return table.find(receipts[player] or {}, purchaseId) ~= nil
 end
@@ -228,6 +236,7 @@ function DataService.Start()
 		loaded[player] = nil
 		saveBlocked[player] = nil
 		receipts[player] = nil
+		questData[player] = nil
 		loadedEvent:Fire()
 	end)
 

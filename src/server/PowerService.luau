@@ -8,6 +8,7 @@ local Net = require(Shared:WaitForChild("Net"))
 
 local Abilities = require(script.Parent.Abilities)
 local VFX = require(script.Parent.VFX)
+local QuestService = require(script.Parent.QuestService)
 local Poses = require(Shared:WaitForChild("Poses"))
 local Shop = require(Shared:WaitForChild("Shop"))
 
@@ -153,6 +154,8 @@ local function onCast(player: Player, key: unknown, target: unknown)
 		if ok then
 			Notify:FireClient(player, "Nenhum alvo no alcance.", Color3.fromRGB(200, 200, 200))
 		end
+	else
+		QuestService.Progress(player, "Ability", 1)
 	end
 end
 
@@ -200,6 +203,7 @@ local function onAwaken(player: Player)
 
 	player:SetAttribute("CD_" .. cfg.Key, now() + cfg.Cooldown)
 	player:SetAttribute("Awakened", true)
+	QuestService.Progress(player, "Awaken", 1)
 	player:SetAttribute("Energy", Powers.GetMaxEnergy(player))
 	auraCleanup[player] = VFX.AttachAura(character, power.Color, power.Theme)
 	local characterHumanoid = character:FindFirstChildOfClass("Humanoid")

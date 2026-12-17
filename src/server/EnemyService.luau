@@ -139,6 +139,7 @@ function EnemyService.Spawn(typeName: string, position: Vector3, home: Vector3, 
 		return
 	end
 	rig.Humanoid:SetAttribute("XPReward", def.XP)
+	rig.Humanoid:SetAttribute("EnemyType", typeName) -- usado pelas missões
 
 	local enemy: Enemy = {
 		Rig = rig,

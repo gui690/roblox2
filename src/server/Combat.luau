@@ -7,6 +7,7 @@ local Net = require(Shared:WaitForChild("Net"))
 
 local DataService = require(script.Parent.DataService)
 local VFX = require(script.Parent.VFX)
+local QuestService = require(script.Parent.QuestService)
 
 local Combat = {}
 
@@ -109,6 +110,11 @@ function Combat.Damage(attacker: Player, humanoid: Humanoid, baseDamage: number,
 	end
 
 	DataService.AddXP(attacker, dealt * XP_PER_DAMAGE)
+	-- Dano em bonecos de treino não conta para a missão
+	local victimModel = humanoid.Parent
+	if humanoid:GetAttribute("Enemy") or (victimModel and Players:GetPlayerFromCharacter(victimModel)) then
+		QuestService.Progress(attacker, "Damage", dealt)
+	end
 	for _, callback in damagedCallbacks do
 		task.spawn(callback, attacker, humanoid, dealt)
 	end
@@ -117,6 +123,9 @@ function Combat.Damage(attacker: Player, humanoid: Humanoid, baseDamage: number,
 		local model = humanoid.Parent
 		if humanoid:GetAttribute("Enemy") or (model and Players:GetPlayerFromCharacter(model)) then
 			DataService.AddStat(attacker, "Kills", 1)
+		end
+		if humanoid:GetAttribute("Enemy") then
+			QuestService.Progress(attacker, "KillEnemy", 1, humanoid:GetAttribute("EnemyType"))
 		end
 		-- Inimigos podem definir o XP do abate com o atributo "XPReward"
 		local reward = humanoid:GetAttribute("XPReward") or XP_PER_KILL

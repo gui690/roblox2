@@ -12,6 +12,8 @@ local REMOTES = {
 	"SpinResult", -- servidor -> cliente: (idDoPoder, eNovo, equipouSozinho)
 	"Buy", -- cliente -> servidor: comprar na loja ("Pass" ou "Product", chave)
 	"Effect", -- servidor -> clientes: ("Sound", nome, posicao, tom) ou ("Shake", posicao, forca, raio)
+	"ClaimQuest", -- cliente -> servidor: resgatar a recompensa da missão (indice)
+	"ClaimQuestBonus", -- cliente -> servidor: resgatar o bônus de completar todas as missões do dia
 }
 
 local folder: Folder

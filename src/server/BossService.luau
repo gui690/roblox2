@@ -15,6 +15,7 @@ local DataService = require(script.Parent.DataService)
 local EnemyUtil = require(script.Parent.EnemyUtil)
 local EnemyService = require(script.Parent.EnemyService)
 local EnemyConfig = require(script.Parent.EnemyConfig)
+local QuestService = require(script.Parent.QuestService)
 
 local BossService = {}
 
@@ -282,6 +283,7 @@ local function spawnBoss()
 			if player.Parent and dealt > 0 then
 				local spins = Powers.Spin.BossReward
 				DataService.AddStat(player, "BossKills", 1)
+				QuestService.Progress(player, "Boss", 1)
 				DataService.AddXP(player, cfg.XPReward)
 				DataService.AddSpins(player, spins)
 				Notify:FireClient(

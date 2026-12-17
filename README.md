@@ -30,6 +30,7 @@ Para gerar o `.rbxlx` de novo depois de mudar o código: `rojo build -o PoderesA
 | **F** | Despertar (a partir do nível 5): dano x1,5 e energia em dobro por 15s |
 | **P** | Abrir/fechar a tela de Poderes (roleta e coleção) |
 | **L** | Abrir/fechar a Loja |
+| **M** | Abrir/fechar as Missões diárias |
 
 No celular, toque nos botões da barra de baixo (a mira é o centro da tela).
 
@@ -161,6 +162,30 @@ grupo dono do jogo** e coloque `AnimationId = "rbxassetid://NUMERO"` na habilida
 
 Para criar outro placar, copie um item de `BOARDS` em `src/server/LeaderboardService.luau`.
 
+## Missões diárias
+
+Aperte **M** ou o botão **📜 Missões**. Todo dia você recebe **3 missões** sorteadas, por exemplo:
+
+| Missão | Recompensa |
+|---|---|
+| Derrote 15 inimigos | +300 XP e +1 giro |
+| Derrote 5 Arqueiros Espectrais / 3 Brutamontes | +250 a 300 XP e +1 giro |
+| Cause 3000 de dano | +250 XP |
+| Use habilidades 50 vezes | +200 XP e +1 giro |
+| Gire a roleta 2 vezes | +150 XP |
+| Ajude a derrotar o Shogun do Abismo (nível 3+) | +600 XP e +2 giros |
+| Use o Despertar 2 vezes (nível 5+) | +300 XP e +1 giro |
+
+- Quando uma missão termina, aparece um aviso e o botão ganha um **!** vermelho. Clique em **Resgatar**.
+- Resgatou as 3? Ganhe o **bônus diário**: +300 XP e +2 giros, mais **+1 giro por dia seguido**
+  (🔥 sequência, até +3). Se pular um dia, a sequência volta a zero.
+- As missões trocam todo dia às **00:00 de Brasília** (03:00 UTC). A tela mostra quanto falta.
+- Dano em bonecos de treino não conta. O progresso fica salvo junto com o resto dos dados.
+
+Para mudar as missões, edite **`src/shared/Quests.luau`**: cada missão tem um texto, um tipo
+(`KillEnemy`, `Damage`, `Ability`, `Spin`, `Boss`, `Awaken`), uma meta e a recompensa.
+Para trocar o horário de virada, mude `ResetHourUTC`.
+
 ## Sons e partículas
 
 - Cada poder tem um **tema** de partículas (`Theme` em `Powers.luau`): Fogo, Raio, Gelo, Vento,
@@ -185,6 +210,7 @@ src/
   shared/            (ReplicatedStorage.Shared — servidor e cliente leem)
     Powers.luau      ← TODA a configuração: poderes, raridades, giros, dano, recarga, energia, níveis
     Shop.luau        ← Game Passes e pacotes de giros (coloque os IDs aqui)
+    Quests.luau      ← missões diárias: tipos, metas e recompensas
     Sounds.luau      ← lista de sons (troque os IDs aqui)
     Poses.luau       ← animações de ataque por código (quadros-chave)
     Net.luau         ← RemoteEvents
@@ -193,11 +219,12 @@ src/
     PowerService     ← valida e executa as habilidades (anti-trapaça)
     Abilities        ← o comportamento de cada tipo de habilidade
     Combat           ← alvos, dano, lentidão/congelamento, XP
-    DataService      ← salva nível, XP, poder, coleção, giros e abates (DataStore)
+    DataService      ← salva nível, XP, poder, coleção, giros, abates e missões (DataStore)
     LeaderstatsService ← colunas da lista de jogadores e etiqueta em cima da cabeça
     LeaderboardService ← placares globais TOP 10 no mapa
     SpinService      ← roleta: sorteio, garantia e giro grátis
     ShopService      ← loja: Game Passes, compra de giros e regras do Roblox
+    QuestService     ← missões diárias: sorteio do dia, progresso, resgate e sequência
     DummyService     ← bonecos de treino
     EnemyConfig      ← TODA a configuração de inimigos e do chefão (vida, dano, XP...)
     EnemyService     ← inteligência dos inimigos do acampamento
@@ -212,6 +239,7 @@ src/
     Hud              ← interface (barras, botões, avisos, barra do chefe)
     PowerMenu        ← tela de Poderes: roleta e coleção
     ShopMenu         ← tela da Loja
+    QuestMenu        ← tela das Missões diárias
     UI               ← ajudantes para criar interface
 ```
 
@@ -227,5 +255,5 @@ Para um comportamento totalmente novo, crie uma função com esse nome em `src/s
 
 ## Ideias para os próximos passos
 - Mapa com arena PvP e zona segura
-- Missões diárias com recompensas
+- Conquistas permanentes (ex.: "derrote o chefe 10 vezes") com títulos
 - Mais poderes e um segundo chefão

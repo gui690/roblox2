@@ -11,6 +11,7 @@ local Shop = require(Shared:WaitForChild("Shop"))
 
 local DataService = require(script.Parent.DataService)
 local PowerService = require(script.Parent.PowerService)
+local QuestService = require(script.Parent.QuestService)
 
 local SpinService = {}
 
@@ -95,6 +96,7 @@ local function onSpin(player: Player)
 	end
 
 	SpinResult:FireClient(player, powerId, isNew, autoEquipped)
+	QuestService.Progress(player, "Spin", 1)
 
 	-- Recompensas e anúncios depois da animação, para não estragar a surpresa
 	task.delay(SPIN_COOLDOWN, function()

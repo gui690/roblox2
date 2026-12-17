@@ -10,6 +10,7 @@ local Hud = require(script:WaitForChild("Hud"))
 require(script:WaitForChild("Effects")) -- sons e tremor de câmera
 local PowerMenu = require(script:WaitForChild("PowerMenu"))
 local ShopMenu = require(script:WaitForChild("ShopMenu"))
+local QuestMenu = require(script:WaitForChild("QuestMenu"))
 
 local player = Players.LocalPlayer
 
@@ -45,7 +46,7 @@ local function getAimPosition(): Vector3
 end
 
 local function useKey(key: string)
-	if PowerMenu.IsVisible() or ShopMenu.IsVisible() then
+	if PowerMenu.IsVisible() or ShopMenu.IsVisible() or QuestMenu.IsVisible() then
 		return
 	end
 	if key == Powers.Awakening.Key then
@@ -59,15 +60,21 @@ local function useKey(key: string)
 	Cast:FireServer(key, getAimPosition())
 end
 
--- Abrir uma tela fecha a outra
+-- Abrir uma tela fecha as outras
 local function togglePowers()
 	PowerMenu.Toggle()
 	if PowerMenu.IsVisible() then
 		ShopMenu.SetVisible(false)
+		QuestMenu.SetVisible(false)
 	end
 end
 ShopMenu.OnOpen(function()
 	PowerMenu.SetVisible(false)
+	QuestMenu.SetVisible(false)
+end)
+QuestMenu.OnOpen(function()
+	PowerMenu.SetVisible(false)
+	ShopMenu.SetVisible(false)
 end)
 PowerMenu.OnShopRequested(function()
 	ShopMenu.SetVisible(true)
@@ -89,6 +96,10 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 	end
 	if input.KeyCode == Enum.KeyCode.L then
 		ShopMenu.Toggle()
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.M then
+		QuestMenu.Toggle()
 		return
 	end
 	local key = keyMap[input.KeyCode]
