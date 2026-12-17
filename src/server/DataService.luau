@@ -1,6 +1,6 @@
 -- DataService: salva/carrega os dados do jogador com DataStore.
 -- Os valores ficam como Attributes no Player (o cliente lê para mostrar na tela):
---   Level, XP, Power (equipado), Owned ("Chama,Gelo"), Spins, Pity, Kills, BossKills, Energy
+--   Level, XP, Power (equipado), Owned ("Chama,Gelo"), Spins, Pity, Kills, BossKills, PvPKills, Energy
 -- No Studio, ative "Enable Studio Access to API Services" (Game Settings > Security)
 -- para o salvamento funcionar enquanto testa.
 local DataStoreService = game:GetService("DataStoreService")
@@ -117,6 +117,7 @@ function DataService.Load(player: Player)
 	player:SetAttribute("Pity", tonumber(data.Pity) or 0)
 	player:SetAttribute("Kills", tonumber(data.Kills) or 0)
 	player:SetAttribute("BossKills", tonumber(data.BossKills) or 0)
+	player:SetAttribute("PvPKills", tonumber(data.PvPKills) or 0)
 	player:SetAttribute("Energy", Powers.GetMaxEnergy(player))
 	loaded[player] = true
 	loadedEvent:Fire()
@@ -136,6 +137,7 @@ function DataService.Save(player: Player): boolean
 		Pity = player:GetAttribute("Pity"),
 		Kills = player:GetAttribute("Kills"),
 		BossKills = player:GetAttribute("BossKills"),
+		PvPKills = player:GetAttribute("PvPKills"),
 		Receipts = receipts[player],
 		Quests = questData[player],
 	}

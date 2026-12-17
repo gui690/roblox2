@@ -49,6 +49,17 @@ local BOARDS: { Board } = {
 		end,
 	},
 	{
+		Key = "Ranking_Arena_v1",
+		Title = "🥊 TOP ARENA",
+		Color = Color3.fromRGB(255, 120, 60),
+		Score = function(player)
+			return math.floor(player:GetAttribute("PvPKills") or 0)
+		end,
+		Format = function(score)
+			return tostring(score)
+		end,
+	},
+	{
 		Key = "Ranking_Chefes_v1",
 		Title = "👹 TOP CHEFES",
 		Color = Color3.fromRGB(200, 90, 255),
@@ -289,7 +300,7 @@ local function refresh()
 			then "Todos os servidores • atualiza a cada minuto"
 			else "Só este servidor (ranking global indisponível)"
 
-		if entries[1] then
+		if entries[1] and entries[1].Score > 0 then
 			crownHolders[entries[1].UserId] = true
 		end
 	end

@@ -152,7 +152,7 @@ grupo dono do jogo** e coloque `AnimationId = "rbxassetid://NUMERO"` na habilida
 - **Lista de jogadores (leaderstats):** colunas **Nível**, **Abates**, **Chefes** e **Poder**.
   - Abates contam inimigos e jogadores derrotados (bonecos de treino não contam).
   - Chefes conta cada vez que você ajudou a derrotar o chefão.
-- **Placares no mapa** (atrás do spawn): **Top Nível**, **Top Abates** e **Top Chefes**, com o
+- **Placares no mapa** (atrás do spawn): **Top Nível**, **Top Abates**, **Top Arena** e **Top Chefes**, com o
   TOP 10 de **todos os servidores**. Eles se atualizam a cada minuto.
   - As pontuações são enviadas a cada 2 minutos e quando o jogador sai.
   - No Studio sem acesso à API, os placares mostram só quem está no servidor
@@ -161,6 +161,24 @@ grupo dono do jogo** e coloque `AnimationId = "rbxassetid://NUMERO"` na habilida
   placar ganha uma 👑, e durante o Despertar o nome do poder fica entre ★.
 
 Para criar outro placar, copie um item de `BOARDS` em `src/server/LeaderboardService.luau`.
+
+## Arena PvP e zona segura
+
+- **🛡 Zona Segura** (o domo verde em volta do spawn e dos placares): ninguém leva dano de jogadores
+  nem de inimigos, e a vida se recupera rápido. Os inimigos também param de perseguir quem entra nela.
+- **⚔ Arena PvP** (siga o caminho vermelho que passa pelos bonecos de treino): só aqui os poderes
+  acertam outros jogadores, e só se **os dois** estiverem dentro da arena. Tem muro com 4 entradas
+  e blocos para se proteger dos projéteis.
+- No canto da tela aparece em que zona você está, e um aviso quando entra ou sai da arena.
+- **Recompensas por abate na arena:** +60 XP, mais +20 XP por abate seguido (até +200).
+  - Sequências de 3, 5, 10, 15 e 20 abates são anunciadas para o servidor inteiro.
+  - Quem encerra a sequência de alguém (3 ou mais) ganha +50 XP por abate da sequência.
+  - A sequência acaba quando você morre.
+- Os abates na arena contam para o placar **🥊 TOP ARENA** e ficam salvos.
+
+**Mudar as regras:** em **`src/shared/Zones.luau`**, troque `PvPMode`:
+`"Arena"` (padrão), `"Livre"` (PvP em todo o mapa, menos na zona segura) ou `"Desligado"`.
+No mesmo arquivo dá para mudar o tamanho e o lugar das zonas, a cura e as recompensas.
 
 ## Missões diárias
 
@@ -212,6 +230,7 @@ src/
     Shop.luau        ← Game Passes e pacotes de giros (coloque os IDs aqui)
     Quests.luau      ← missões diárias: tipos, metas e recompensas
     Sounds.luau      ← lista de sons (troque os IDs aqui)
+    Zones.luau       ← zona segura, arena PvP e regras de PvP
     Poses.luau       ← animações de ataque por código (quadros-chave)
     Net.luau         ← RemoteEvents
   server/            (ServerScriptService.Server)
@@ -219,24 +238,25 @@ src/
     PowerService     ← valida e executa as habilidades (anti-trapaça)
     Abilities        ← o comportamento de cada tipo de habilidade
     Combat           ← alvos, dano, lentidão/congelamento, XP
-    DataService      ← salva nível, XP, poder, coleção, giros, abates e missões (DataStore)
+    DataService      ← salva nível, XP, poder, coleção, giros, abates, abates na arena e missões (DataStore)
     LeaderstatsService ← colunas da lista de jogadores e etiqueta em cima da cabeça
     LeaderboardService ← placares globais TOP 10 no mapa
     SpinService      ← roleta: sorteio, garantia e giro grátis
     ShopService      ← loja: Game Passes, compra de giros e regras do Roblox
     QuestService     ← missões diárias: sorteio do dia, progresso, resgate e sequência
+    ZoneService      ← zona segura (cura) e arena PvP (abates, sequências, anúncios)
     DummyService     ← bonecos de treino
     EnemyConfig      ← TODA a configuração de inimigos e do chefão (vida, dano, XP...)
     EnemyService     ← inteligência dos inimigos do acampamento
     BossService      ← o chefão e seus ataques
     EnemyUtil        ← criar personagem R15, animações, ferir jogadores
-    MapService       ← acampamento, arena, placas e caminhos
+    MapService       ← zona segura, arena PvP, acampamento, arena do chefe, placas e caminhos
     VFX              ← efeitos: formas neon, partículas por tema, explosões, sons, tremor
   client/            (StarterPlayerScripts.Client)
     init.client.luau ← teclado, toque e mira
     Effects          ← toca os sons, treme a câmera e dispara as animações
     PoseAnimator     ← motor que toca as poses girando as juntas do personagem
-    Hud              ← interface (barras, botões, avisos, barra do chefe)
+    Hud              ← interface (barras, botões, avisos, barra do chefe, zona atual)
     PowerMenu        ← tela de Poderes: roleta e coleção
     ShopMenu         ← tela da Loja
     QuestMenu        ← tela das Missões diárias
@@ -254,6 +274,6 @@ Ele entra na roleta sozinho. Use qualquer `Kind` que já existe
 Para um comportamento totalmente novo, crie uma função com esse nome em `src/server/Abilities.luau`.
 
 ## Ideias para os próximos passos
-- Mapa com arena PvP e zona segura
+- Missão diária de arena e modo "Rei da Arena" com recompensa a cada minuto no topo
 - Conquistas permanentes (ex.: "derrote o chefe 10 vezes") com títulos
 - Mais poderes e um segundo chefão

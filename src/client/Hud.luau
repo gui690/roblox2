@@ -7,6 +7,7 @@ local Debris = game:GetService("Debris")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Powers = require(Shared:WaitForChild("Powers"))
+local Zones = require(Shared:WaitForChild("Zones"))
 
 local player = Players.LocalPlayer
 
@@ -410,6 +411,51 @@ RunService.RenderStepped:Connect(function()
 		awakenSlot.Name.TextTransparency = 0
 	end
 end)
+
+---------------------------------------------------------------------------
+-- Indicador de zona (embaixo do painel de status)
+
+local zoneLabel = make("TextLabel", {
+	Name = "Zona",
+	Position = UDim2.fromOffset(16, 116),
+	Size = UDim2.fromOffset(280, 28),
+	BackgroundColor3 = DARK,
+	BackgroundTransparency = 0.25,
+	Font = FONT,
+	TextSize = 15,
+	Text = "",
+	Visible = false,
+	Parent = gui,
+}, { corner(8), stroke() })
+
+local ZONE_INFO = {
+	Segura = { Text = "🛡 Zona Segura: sem dano, vida regenerando", Color = Zones.Safe.Color },
+	Arena = { Text = "⚔ Arena PvP: jogadores podem te atacar!", Color = Zones.Arena.Color },
+}
+
+local lastZone: string? = nil
+local function updateZone()
+	local zone = player:GetAttribute("Zone")
+	local info = ZONE_INFO[zone or ""]
+	zoneLabel.Visible = info ~= nil
+	if info then
+		zoneLabel.Text = info.Text
+		zoneLabel.TextColor3 = info.Color
+		local zoneStroke = zoneLabel:FindFirstChildOfClass("UIStroke")
+		if zoneStroke then
+			zoneStroke.Color = info.Color
+		end
+	end
+	-- Aviso grande só ao entrar/sair da arena (a zona segura é onde todo mundo nasce)
+	if zone == "Arena" and lastZone ~= "Arena" then
+		Hud.Notify("⚔ Você entrou na Arena PvP!", Zones.Arena.Color)
+	elseif lastZone == "Arena" and zone ~= "Arena" then
+		Hud.Notify("Você saiu da Arena PvP.", Color3.fromRGB(200, 200, 200))
+	end
+	lastZone = zone
+end
+player:GetAttributeChangedSignal("Zone"):Connect(updateZone)
+task.defer(updateZone)
 
 Hud.Gui = gui
 

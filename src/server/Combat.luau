@@ -4,6 +4,7 @@ local Players = game:GetService("Players")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Powers = require(Shared:WaitForChild("Powers"))
 local Net = require(Shared:WaitForChild("Net"))
+local Zones = require(Shared:WaitForChild("Zones"))
 
 local DataService = require(script.Parent.DataService)
 local VFX = require(script.Parent.VFX)
@@ -36,8 +37,14 @@ function Combat.CanDamage(attacker: Player, model: Model): boolean
 		return false
 	end
 	local targetPlayer = Players:GetPlayerFromCharacter(model)
-	if targetPlayer and not Powers.PvP then
-		return false
+	if targetPlayer then
+		-- PvP só onde as regras de Zones.luau deixam (arena, nunca na zona segura)
+		local attackerRoot = attacker.Character and attacker.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local targetRoot = model:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not attackerRoot or not targetRoot then
+			return false
+		end
+		return Zones.CanPvP(attackerRoot.Position, targetRoot.Position)
 	end
 	return true
 end

@@ -278,7 +278,7 @@ local Powers = {}
 
 Powers.MaxEnergy = 100 -- energia máxima normal (o passe Energia+ aumenta)
 Powers.EnergyRegen = 10 -- por segundo
-Powers.PvP = true -- false = poderes só acertam bonecos/NPCs
+-- Regras de PvP (arena e zona segura) ficam em Zones.luau
 
 Powers.Keys = { "Z", "X", "C" }
 
@@ -854,13 +854,91 @@ return Sounds
 ]]></string>
         </Properties>
       </Item>
+      <Item class="ModuleScript" referent="9">
+        <Properties>
+          <string name="Name">Zones</string>
+          <string name="Source"><![CDATA[-- Zones: zona segura e arena PvP. Servidor e cliente leem daqui.
+--
+-- PvPMode:
+--   "Arena"     = jogadores só se machucam quando OS DOIS estão dentro da Arena PvP (padrão)
+--   "Livre"     = PvP em todo o mapa, menos na zona segura
+--   "Desligado" = poderes nunca acertam outros jogadores
+local Zones = {}
+
+Zones.PvPMode = "Arena"
+
+-- Zona segura: em volta do spawn e dos placares. Ninguém leva dano de jogadores
+-- nem de inimigos, e a vida se recupera rápido.
+Zones.Safe = {
+	Name = "Zona Segura",
+	Center = Vector3.new(0, 0, 40),
+	Radius = 34,
+	HealPerSecond = 0.15, -- fração da vida máxima por segundo
+	Color = Color3.fromRGB(110, 230, 140),
+}
+
+-- Arena PvP: depois dos bonecos de treino (caminho vermelho)
+Zones.Arena = {
+	Name = "Arena PvP",
+	Center = Vector3.new(0, 0, -160),
+	Radius = 45,
+	Color = Color3.fromRGB(255, 80, 80),
+	-- Recompensas por derrotar jogadores na arena
+	KillXP = 60, -- XP extra por abate (além do XP normal)
+	StreakXP = 20, -- +XP por abate para cada abate seguido (até StreakXPMax)
+	StreakXPMax = 200,
+	AnnounceStreaks = { 3, 5, 10, 15, 20 }, -- avisa o servidor inteiro nessas sequências
+	EndStreakBonus = 50, -- XP por abate da sequência que você encerrou (sequências de 3+)
+}
+
+-- Altura máxima acima do chão que ainda conta como "dentro" (pulos, voo do Blink)
+local MAX_HEIGHT = 60
+
+local function inside(zone: { Center: Vector3, Radius: number }, position: Vector3): boolean
+	local offset = position - zone.Center
+	return Vector3.new(offset.X, 0, offset.Z).Magnitude <= zone.Radius and offset.Y > -20 and offset.Y < MAX_HEIGHT
+end
+
+-- "Segura", "Arena" ou nil (mapa aberto)
+function Zones.At(position: Vector3): string?
+	if inside(Zones.Safe, position) then
+		return "Segura"
+	elseif inside(Zones.Arena, position) then
+		return "Arena"
+	end
+	return nil
+end
+
+function Zones.IsSafe(position: Vector3): boolean
+	return inside(Zones.Safe, position)
+end
+
+-- Um jogador em "attackerPosition" pode machucar outro em "targetPosition"?
+function Zones.CanPvP(attackerPosition: Vector3, targetPosition: Vector3): boolean
+	if Zones.PvPMode == "Desligado" then
+		return false
+	end
+	local a, b = Zones.At(attackerPosition), Zones.At(targetPosition)
+	if a == "Segura" or b == "Segura" then
+		return false
+	end
+	if Zones.PvPMode == "Arena" then
+		return a == "Arena" and b == "Arena"
+	end
+	return true
+end
+
+return Zones
+]]></string>
+        </Properties>
+      </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="9">
+  <Item class="ServerScriptService" referent="10">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Script" referent="10">
+    <Item class="Script" referent="11">
       <Properties>
         <string name="Name">Server</string>
         <token name="RunContext">0</token>
@@ -876,6 +954,7 @@ local ShopService = require(script.ShopService)
 local LeaderstatsService = require(script.LeaderstatsService)
 local LeaderboardService = require(script.LeaderboardService)
 local QuestService = require(script.QuestService)
+local ZoneService = require(script.ZoneService)
 
 DataService.Start()
 PowerService.Start()
@@ -884,6 +963,7 @@ ShopService.Start()
 LeaderstatsService.Start()
 LeaderboardService.Start()
 QuestService.Start()
+ZoneService.Start()
 MapService.Start()
 DummyService.Start()
 EnemyService.Start()
@@ -892,7 +972,7 @@ BossService.Start()
 print("[PoderesAnime] servidor iniciado")
 ]]></string>
       </Properties>
-      <Item class="ModuleScript" referent="11">
+      <Item class="ModuleScript" referent="12">
         <Properties>
           <string name="Name">Abilities</string>
           <string name="Source"><![CDATA[-- Abilities: um comportamento por "Kind" (definido em src/shared/Powers.luau).
@@ -1197,7 +1277,7 @@ return Abilities
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="12">
+      <Item class="ModuleScript" referent="13">
         <Properties>
           <string name="Name">BossService</string>
           <string name="Source"><![CDATA[-- BossService: o chefão da arena.
@@ -1569,7 +1649,7 @@ return BossService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="13">
+      <Item class="ModuleScript" referent="14">
         <Properties>
           <string name="Name">Combat</string>
           <string name="Source"><![CDATA[-- Combat: encontrar alvos, aplicar dano, lentidão/congelamento e dar XP.
@@ -1578,6 +1658,7 @@ local Players = game:GetService("Players")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Powers = require(Shared:WaitForChild("Powers"))
 local Net = require(Shared:WaitForChild("Net"))
+local Zones = require(Shared:WaitForChild("Zones"))
 
 local DataService = require(script.Parent.DataService)
 local VFX = require(script.Parent.VFX)
@@ -1610,8 +1691,14 @@ function Combat.CanDamage(attacker: Player, model: Model): boolean
 		return false
 	end
 	local targetPlayer = Players:GetPlayerFromCharacter(model)
-	if targetPlayer and not Powers.PvP then
-		return false
+	if targetPlayer then
+		-- PvP só onde as regras de Zones.luau deixam (arena, nunca na zona segura)
+		local attackerRoot = attacker.Character and attacker.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local targetRoot = model:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not attackerRoot or not targetRoot then
+			return false
+		end
+		return Zones.CanPvP(attackerRoot.Position, targetRoot.Position)
 	end
 	return true
 end
@@ -1774,12 +1861,12 @@ return Combat
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="14">
+      <Item class="ModuleScript" referent="15">
         <Properties>
           <string name="Name">DataService</string>
           <string name="Source"><![CDATA[-- DataService: salva/carrega os dados do jogador com DataStore.
 -- Os valores ficam como Attributes no Player (o cliente lê para mostrar na tela):
---   Level, XP, Power (equipado), Owned ("Chama,Gelo"), Spins, Pity, Kills, BossKills, Energy
+--   Level, XP, Power (equipado), Owned ("Chama,Gelo"), Spins, Pity, Kills, BossKills, PvPKills, Energy
 -- No Studio, ative "Enable Studio Access to API Services" (Game Settings > Security)
 -- para o salvamento funcionar enquanto testa.
 local DataStoreService = game:GetService("DataStoreService")
@@ -1896,6 +1983,7 @@ function DataService.Load(player: Player)
 	player:SetAttribute("Pity", tonumber(data.Pity) or 0)
 	player:SetAttribute("Kills", tonumber(data.Kills) or 0)
 	player:SetAttribute("BossKills", tonumber(data.BossKills) or 0)
+	player:SetAttribute("PvPKills", tonumber(data.PvPKills) or 0)
 	player:SetAttribute("Energy", Powers.GetMaxEnergy(player))
 	loaded[player] = true
 	loadedEvent:Fire()
@@ -1915,6 +2003,7 @@ function DataService.Save(player: Player): boolean
 		Pity = player:GetAttribute("Pity"),
 		Kills = player:GetAttribute("Kills"),
 		BossKills = player:GetAttribute("BossKills"),
+		PvPKills = player:GetAttribute("PvPKills"),
 		Receipts = receipts[player],
 		Quests = questData[player],
 	}
@@ -2041,7 +2130,7 @@ return DataService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="15">
+      <Item class="ModuleScript" referent="16">
         <Properties>
           <string name="Name">DummyService</string>
           <string name="Source"><![CDATA[-- DummyService: cria bonecos de treino que renascem depois de derrotados.
@@ -2132,7 +2221,7 @@ return DummyService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="16">
+      <Item class="ModuleScript" referent="17">
         <Properties>
           <string name="Name">EnemyConfig</string>
           <string name="Source"><![CDATA[-- EnemyConfig: TODA a configuração de inimigos e do chefão fica aqui.
@@ -2226,7 +2315,7 @@ return EnemyConfig
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="17">
+      <Item class="ModuleScript" referent="18">
         <Properties>
           <string name="Name">EnemyService</string>
           <string name="Source"><![CDATA[-- EnemyService: inimigos do acampamento. Eles andam, perseguem, atacam e renascem.
@@ -2427,7 +2516,7 @@ return EnemyService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="18">
+      <Item class="ModuleScript" referent="19">
         <Properties>
           <string name="Name">EnemyUtil</string>
           <string name="Source"><![CDATA[-- EnemyUtil: peças em comum entre inimigos e chefão.
@@ -2436,6 +2525,7 @@ local RunService = game:GetService("RunService")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
+local Zones = require(Shared:WaitForChild("Zones"))
 
 local VFX = require(script.Parent.VFX)
 
@@ -2566,7 +2656,8 @@ function EnemyUtil.NearestPlayer(from: Vector3, range: number, filter: ((Vector3
 		local character = player.Character
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if humanoid and root and humanoid.Health > 0 then
+		-- Quem está na zona segura não é perseguido
+		if humanoid and root and humanoid.Health > 0 and not Zones.IsSafe(root.Position) then
 			local distance = (root.Position - from).Magnitude
 			if distance <= bestDistance and (not filter or filter(root.Position)) then
 				bestPlayer, bestRoot, bestDistance = player, root, distance
@@ -2593,6 +2684,9 @@ function EnemyUtil.HurtPlayer(player: Player, amount: number)
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not humanoid or humanoid.Health <= 0 then
 		return
+	end
+	if root and Zones.IsSafe(root.Position) then
+		return -- zona segura: inimigos não machucam
 	end
 	local reduction = humanoid:GetAttribute("DamageReduction") or 0
 	local damage = math.max(1, math.floor(amount * (1 - reduction) + 0.5))
@@ -2685,7 +2779,7 @@ return EnemyUtil
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="19">
+      <Item class="ModuleScript" referent="20">
         <Properties>
           <string name="Name">LeaderboardService</string>
           <string name="Source"><![CDATA[-- LeaderboardService: placares no mapa com o TOP 10 de TODOS os servidores
@@ -2733,6 +2827,17 @@ local BOARDS: { Board } = {
 		Color = Color3.fromRGB(255, 90, 90),
 		Score = function(player)
 			return math.floor(player:GetAttribute("Kills") or 0)
+		end,
+		Format = function(score)
+			return tostring(score)
+		end,
+	},
+	{
+		Key = "Ranking_Arena_v1",
+		Title = "🥊 TOP ARENA",
+		Color = Color3.fromRGB(255, 120, 60),
+		Score = function(player)
+			return math.floor(player:GetAttribute("PvPKills") or 0)
 		end,
 		Format = function(score)
 			return tostring(score)
@@ -2979,7 +3084,7 @@ local function refresh()
 			then "Todos os servidores • atualiza a cada minuto"
 			else "Só este servidor (ranking global indisponível)"
 
-		if entries[1] then
+		if entries[1] and entries[1].Score > 0 then
 			crownHolders[entries[1].UserId] = true
 		end
 	end
@@ -3030,7 +3135,7 @@ return LeaderboardService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="20">
+      <Item class="ModuleScript" referent="21">
         <Properties>
           <string name="Name">LeaderstatsService</string>
           <string name="Source"><![CDATA[-- LeaderstatsService: colunas na lista de jogadores (Nível, Abates, Chefes, Poder)
@@ -3174,12 +3279,15 @@ return LeaderstatsService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="21">
+      <Item class="ModuleScript" referent="22">
         <Properties>
           <string name="Name">MapService</string>
           <string name="Source"><![CDATA[-- MapService: monta as áreas do mapa por código (acampamento, arena do chefe e placas).
 -- Quando quiser um mapa feito à mão no Studio, é só apagar a chamada no init.
 local EnemyConfig = require(script.Parent.EnemyConfig)
+
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Zones = require(Shared:WaitForChild("Zones"))
 
 local MapService = {}
 
@@ -3252,8 +3360,103 @@ local function path(from: Vector3, to: Vector3, color: Color3)
 	})
 end
 
+-- Zona segura: domo transparente, borda verde no chão e placa
+local function buildSafeZone()
+	local safe = Zones.Safe
+	floorDisc(safe.Center, safe.Radius, safe.Color, Enum.Material.Neon, 0.02)
+	floorDisc(safe.Center, safe.Radius - 1, Color3.fromRGB(80, 120, 85), Enum.Material.Grass, 0.04)
+	part({
+		Name = "DomoSeguro",
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.one * safe.Radius * 2,
+		Position = safe.Center,
+		Color = safe.Color,
+		Material = Enum.Material.ForceField,
+		Transparency = 0.3,
+		CanCollide = false,
+		CanQuery = false, -- não atrapalha a mira
+		CanTouch = false,
+		CastShadow = false,
+	})
+	sign(safe.Center + Vector3.new(0, safe.Radius * 0.75, 0), "🛡 " .. safe.Name, safe.Color)
+end
+
+-- Arena PvP: chão de pedra, borda vermelha, muro com 4 entradas e blocos de cobertura
+local function buildArena(spawnPoint: Vector3)
+	local arena = Zones.Arena
+	local center = arena.Center
+	floorDisc(center, arena.Radius + 1, arena.Color, Enum.Material.Neon)
+	floorDisc(center, arena.Radius - 1, Color3.fromRGB(85, 80, 80), Enum.Material.Slate, 0.05)
+	floorDisc(center, 10, Color3.fromRGB(120, 40, 40), Enum.Material.Granite, 0.1)
+	sign(center + Vector3.new(0, 34, 0), "⚔ " .. arena.Name, arena.Color)
+	sign(center + Vector3.new(0, 28, 0), "Só aqui jogadores podem se atacar", Color3.fromRGB(255, 200, 200))
+
+	-- Muro em volta, com entradas nos 4 lados
+	local segments = 32
+	local wallRadius = arena.Radius + 3
+	local segmentLength = 2 * math.pi * wallRadius / segments + 0.6
+	for i = 0, segments - 1 do
+		if i % (segments / 4) ~= 0 then
+			local angle = (i / segments) * math.pi * 2
+			local position = center + Vector3.new(math.sin(angle), 0, math.cos(angle)) * wallRadius
+			part({
+				Name = "Muro",
+				Size = Vector3.new(segmentLength, 7, 2),
+				CFrame = CFrame.lookAt(position + Vector3.new(0, 3.5, 0), center + Vector3.new(0, 3.5, 0)),
+				Color = Color3.fromRGB(60, 55, 60),
+				Material = Enum.Material.Cobblestone,
+			})
+		end
+	end
+
+	-- Blocos de cobertura (dá para se esconder de projéteis)
+	for i = 1, 6 do
+		local angle = (i / 6) * math.pi * 2 + math.pi / 6
+		local position = center + Vector3.new(math.sin(angle), 0, math.cos(angle)) * (arena.Radius * 0.55)
+		part({
+			Name = "Cobertura",
+			Size = Vector3.new(8, 6, 3),
+			CFrame = CFrame.lookAt(position + Vector3.new(0, 3, 0), center + Vector3.new(0, 3, 0)),
+			Color = Color3.fromRGB(75, 65, 70),
+			Material = Enum.Material.Rock,
+		})
+	end
+
+	-- Tochas vermelhas nas entradas
+	for i = 0, 3 do
+		local angle = i * math.pi / 2
+		for _, side in { -1, 1 } do
+			local a = angle + side * 0.09
+			local position = center + Vector3.new(math.sin(a), 0, math.cos(a)) * (arena.Radius + 6)
+			part({
+				Name = "Tocha",
+				Size = Vector3.new(1.5, 10, 1.5),
+				Position = position + Vector3.new(0, 5, 0),
+				Color = Color3.fromRGB(40, 35, 40),
+				Material = Enum.Material.Slate,
+			})
+			part({
+				Name = "Chama",
+				Shape = Enum.PartType.Ball,
+				Size = Vector3.one * 2,
+				Position = position + Vector3.new(0, 10.8, 0),
+				Color = arena.Color,
+				Material = Enum.Material.Neon,
+				CanCollide = false,
+			})
+		end
+	end
+
+	-- Caminho saindo da zona segura até a entrada norte
+	local fromEdge = Zones.Safe.Center + (center - Zones.Safe.Center).Unit * Zones.Safe.Radius
+	path(fromEdge, center + (spawnPoint - center).Unit * (arena.Radius + 3), Color3.fromRGB(110, 60, 60))
+end
+
 function MapService.Start()
 	local spawnPoint = Vector3.new(0, 0, 30)
+
+	buildSafeZone()
+	buildArena(spawnPoint)
 
 	-- Área de treino
 	sign(Vector3.new(0, 12, -25), "Bonecos de Treino", Color3.fromRGB(230, 200, 150))
@@ -3311,7 +3514,7 @@ return MapService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="22">
+      <Item class="ModuleScript" referent="23">
         <Properties>
           <string name="Name">PowerService</string>
           <string name="Source"><![CDATA[-- PowerService: recebe os pedidos do cliente, VALIDA tudo no servidor
@@ -3591,7 +3794,7 @@ return PowerService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="23">
+      <Item class="ModuleScript" referent="24">
         <Properties>
           <string name="Name">QuestService</string>
           <string name="Source"><![CDATA[-- QuestService: missões diárias.
@@ -3818,7 +4021,7 @@ return QuestService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="24">
+      <Item class="ModuleScript" referent="25">
         <Properties>
           <string name="Name">ShopService</string>
           <string name="Source"><![CDATA[-- ShopService: loja com Game Passes e pacotes de giros (Developer Products).
@@ -3997,7 +4200,7 @@ return ShopService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="25">
+      <Item class="ModuleScript" referent="26">
         <Properties>
           <string name="Name">SpinService</string>
           <string name="Source"><![CDATA[-- SpinService: a roleta de poderes.
@@ -4148,7 +4351,7 @@ return SpinService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="26">
+      <Item class="ModuleScript" referent="27">
         <Properties>
           <string name="Name">VFX</string>
           <string name="Source"><![CDATA[-- VFX: efeitos visuais e sonoros.
@@ -4550,17 +4753,133 @@ return VFX
 ]]></string>
         </Properties>
       </Item>
+      <Item class="ModuleScript" referent="28">
+        <Properties>
+          <string name="Name">ZoneService</string>
+          <string name="Source"><![CDATA[-- ZoneService: zona segura e arena PvP.
+--   * Marca em que zona cada jogador está (Attribute "Zone": "Segura", "Arena" ou nada)
+--   * Cura rápido quem está na zona segura
+--   * Abates de jogadores: contador PvPKills, XP extra, sequências e anúncios
+-- As regras de quem pode machucar quem ficam em Zones.CanPvP (usado pelo Combat).
+local Players = game:GetService("Players")
+
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Zones = require(Shared:WaitForChild("Zones"))
+local Net = require(Shared:WaitForChild("Net"))
+
+local DataService = require(script.Parent.DataService)
+local Combat = require(script.Parent.Combat)
+local VFX = require(script.Parent.VFX)
+
+local ZoneService = {}
+
+local TICK = 0.2
+local Notify = Net.Get("Notify")
+local ORANGE = Color3.fromRGB(255, 150, 60)
+
+local streaks: { [Player]: number } = {}
+
+local function onPlayerKill(attacker: Player, victim: Player)
+	local arena = Zones.Arena
+	local streak = (streaks[attacker] or 0) + 1
+	streaks[attacker] = streak
+
+	DataService.AddStat(attacker, "PvPKills", 1)
+	local xp = arena.KillXP + math.min(arena.StreakXPMax, arena.StreakXP * (streak - 1))
+
+	-- Encerrou a sequência de alguém? Bônus e anúncio
+	local victimStreak = streaks[victim] or 0
+	streaks[victim] = 0
+	if victimStreak >= 3 then
+		xp += arena.EndStreakBonus * victimStreak
+		Notify:FireAllClients(
+			("⚔ %s encerrou a sequência de %d abates de %s!"):format(attacker.DisplayName, victimStreak, victim.DisplayName),
+			ORANGE
+		)
+	end
+
+	DataService.AddXP(attacker, xp)
+	Notify:FireClient(attacker, ("🥊 Abate na arena! +%d XP  (sequência: %d)"):format(xp, streak), ORANGE)
+
+	if table.find(arena.AnnounceStreaks, streak) then
+		Notify:FireAllClients(("🔥 %s está com %d abates seguidos na Arena!"):format(attacker.DisplayName, streak), ORANGE)
+		local root = attacker.Character and attacker.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if root then
+			VFX.Emit(root.Position, "Fogo", 40)
+			VFX.Sound("Vitoria", root.Position)
+		end
+	end
+end
+
+local function update(player: Player)
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not humanoid or not root or humanoid.Health <= 0 then
+		return
+	end
+
+	local zone = Zones.At(root.Position)
+	if player:GetAttribute("Zone") ~= zone then
+		player:SetAttribute("Zone", zone)
+	end
+
+	if zone == "Segura" and humanoid.Health < humanoid.MaxHealth then
+		humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + humanoid.MaxHealth * Zones.Safe.HealPerSecond * TICK)
+	end
+end
+
+function ZoneService.Start()
+	Combat.OnDamaged(function(attacker, humanoid)
+		if humanoid.Health > 0 then
+			return
+		end
+		local model = humanoid.Parent
+		local victim = model and Players:GetPlayerFromCharacter(model)
+		if victim and victim ~= attacker then
+			onPlayerKill(attacker, victim)
+		end
+	end)
+
+	local function setup(player: Player)
+		-- Morreu para inimigo, caiu do mapa etc.: a sequência acaba ao renascer
+		player.CharacterAdded:Connect(function()
+			streaks[player] = 0
+		end)
+	end
+	Players.PlayerAdded:Connect(setup)
+	for _, player in Players:GetPlayers() do
+		setup(player)
+	end
+	Players.PlayerRemoving:Connect(function(player)
+		streaks[player] = nil
+	end)
+
+	task.spawn(function()
+		while true do
+			task.wait(TICK)
+			for _, player in Players:GetPlayers() do
+				update(player)
+			end
+		end
+	end)
+end
+
+return ZoneService
+]]></string>
+        </Properties>
+      </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="27">
+  <Item class="StarterPlayer" referent="29">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="28">
+    <Item class="StarterPlayerScripts" referent="30">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="LocalScript" referent="29">
+      <Item class="LocalScript" referent="31">
         <Properties>
           <string name="Name">Client</string>
           <string name="Source"><![CDATA[-- Cliente: lê o teclado/toque, mira com o mouse e envia os pedidos ao servidor.
@@ -4694,7 +5013,7 @@ task.spawn(function()
 end)
 ]]></string>
         </Properties>
-        <Item class="ModuleScript" referent="30">
+        <Item class="ModuleScript" referent="32">
           <Properties>
             <string name="Name">Effects</string>
             <string name="Source"><![CDATA[-- Effects (cliente): toca os sons e treme a câmera quando o servidor manda.
@@ -4878,7 +5197,7 @@ return Effects
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="31">
+        <Item class="ModuleScript" referent="33">
           <Properties>
             <string name="Name">Hud</string>
             <string name="Source"><![CDATA[-- Hud: interface principal criada por código (barra de energia, nível, habilidades,
@@ -4890,6 +5209,7 @@ local Debris = game:GetService("Debris")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Powers = require(Shared:WaitForChild("Powers"))
+local Zones = require(Shared:WaitForChild("Zones"))
 
 local player = Players.LocalPlayer
 
@@ -5294,13 +5614,58 @@ RunService.RenderStepped:Connect(function()
 	end
 end)
 
+---------------------------------------------------------------------------
+-- Indicador de zona (embaixo do painel de status)
+
+local zoneLabel = make("TextLabel", {
+	Name = "Zona",
+	Position = UDim2.fromOffset(16, 116),
+	Size = UDim2.fromOffset(280, 28),
+	BackgroundColor3 = DARK,
+	BackgroundTransparency = 0.25,
+	Font = FONT,
+	TextSize = 15,
+	Text = "",
+	Visible = false,
+	Parent = gui,
+}, { corner(8), stroke() })
+
+local ZONE_INFO = {
+	Segura = { Text = "🛡 Zona Segura: sem dano, vida regenerando", Color = Zones.Safe.Color },
+	Arena = { Text = "⚔ Arena PvP: jogadores podem te atacar!", Color = Zones.Arena.Color },
+}
+
+local lastZone: string? = nil
+local function updateZone()
+	local zone = player:GetAttribute("Zone")
+	local info = ZONE_INFO[zone or ""]
+	zoneLabel.Visible = info ~= nil
+	if info then
+		zoneLabel.Text = info.Text
+		zoneLabel.TextColor3 = info.Color
+		local zoneStroke = zoneLabel:FindFirstChildOfClass("UIStroke")
+		if zoneStroke then
+			zoneStroke.Color = info.Color
+		end
+	end
+	-- Aviso grande só ao entrar/sair da arena (a zona segura é onde todo mundo nasce)
+	if zone == "Arena" and lastZone ~= "Arena" then
+		Hud.Notify("⚔ Você entrou na Arena PvP!", Zones.Arena.Color)
+	elseif lastZone == "Arena" and zone ~= "Arena" then
+		Hud.Notify("Você saiu da Arena PvP.", Color3.fromRGB(200, 200, 200))
+	end
+	lastZone = zone
+end
+player:GetAttributeChangedSignal("Zone"):Connect(updateZone)
+task.defer(updateZone)
+
 Hud.Gui = gui
 
 return Hud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="32">
+        <Item class="ModuleScript" referent="34">
           <Properties>
             <string name="Name">PoseAnimator</string>
             <string name="Source"><![CDATA[-- PoseAnimator: toca as animações de src/shared/Poses.luau girando as juntas (Motor6D)
@@ -5452,7 +5817,7 @@ return PoseAnimator
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="33">
+        <Item class="ModuleScript" referent="35">
           <Properties>
             <string name="Name">PowerMenu</string>
             <string name="Source"><![CDATA[-- PowerMenu: tela de PODERES com a roleta (girar) e a coleção (equipar).
@@ -6034,7 +6399,7 @@ return PowerMenu
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="34">
+        <Item class="ModuleScript" referent="36">
           <Properties>
             <string name="Name">QuestMenu</string>
             <string name="Source"><![CDATA[-- QuestMenu: tela das MISSÕES DIÁRIAS. Abre com M ou com o botão 📜.
@@ -6450,7 +6815,7 @@ return QuestMenu
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="35">
+        <Item class="ModuleScript" referent="37">
           <Properties>
             <string name="Name">ShopMenu</string>
             <string name="Source"><![CDATA[-- ShopMenu: tela da LOJA (Game Passes e pacotes de giros). Abre com L ou com o botão 🛒.
@@ -6791,7 +7156,7 @@ return ShopMenu
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="36">
+        <Item class="ModuleScript" referent="38">
           <Properties>
             <string name="Name">UI</string>
             <string name="Source"><![CDATA[-- UI: pequenos ajudantes para criar interface por código.
@@ -6832,12 +7197,12 @@ return UI
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="37">
+  <Item class="Workspace" referent="39">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="NeedsPivotMigration">false</bool>
     </Properties>
-    <Item class="Part" referent="38">
+    <Item class="Part" referent="40">
       <Properties>
         <string name="Name">Baseplate</string>
         <bool name="Anchored">true</bool>
@@ -6858,7 +7223,7 @@ return UI
         <token name="TopSurface">0</token>
       </Properties>
     </Item>
-    <Item class="SpawnLocation" referent="39">
+    <Item class="SpawnLocation" referent="41">
       <Properties>
         <string name="Name">SpawnLocation</string>
         <bool name="Anchored">true</bool>

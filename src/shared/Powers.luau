@@ -19,7 +19,7 @@ local Powers = {}
 
 Powers.MaxEnergy = 100 -- energia máxima normal (o passe Energia+ aumenta)
 Powers.EnergyRegen = 10 -- por segundo
-Powers.PvP = true -- false = poderes só acertam bonecos/NPCs
+-- Regras de PvP (arena e zona segura) ficam em Zones.luau
 
 Powers.Keys = { "Z", "X", "C" }
 

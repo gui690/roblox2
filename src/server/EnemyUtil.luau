@@ -4,6 +4,7 @@ local RunService = game:GetService("RunService")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
+local Zones = require(Shared:WaitForChild("Zones"))
 
 local VFX = require(script.Parent.VFX)
 
@@ -134,7 +135,8 @@ function EnemyUtil.NearestPlayer(from: Vector3, range: number, filter: ((Vector3
 		local character = player.Character
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if humanoid and root and humanoid.Health > 0 then
+		-- Quem está na zona segura não é perseguido
+		if humanoid and root and humanoid.Health > 0 and not Zones.IsSafe(root.Position) then
 			local distance = (root.Position - from).Magnitude
 			if distance <= bestDistance and (not filter or filter(root.Position)) then
 				bestPlayer, bestRoot, bestDistance = player, root, distance
@@ -161,6 +163,9 @@ function EnemyUtil.HurtPlayer(player: Player, amount: number)
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not humanoid or humanoid.Health <= 0 then
 		return
+	end
+	if root and Zones.IsSafe(root.Position) then
+		return -- zona segura: inimigos não machucam
 	end
 	local reduction = humanoid:GetAttribute("DamageReduction") or 0
 	local damage = math.max(1, math.floor(amount * (1 - reduction) + 0.5))
