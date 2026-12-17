@@ -169,6 +169,8 @@ function EnemyUtil.HurtPlayer(player: Player, amount: number)
 	local dealt = before - humanoid.Health
 	if dealt > 0 and root then
 		DamageNumber:FireClient(player, root.Position + Vector3.new(0, 3, 0), math.floor(dealt), HURT_COLOR)
+		VFX.Emit(root.Position, "Impacto", 12, HURT_COLOR)
+		VFX.Sound("Dano", root.Position, 0.9 + math.random() * 0.2)
 	end
 end
 
@@ -211,6 +213,8 @@ function EnemyUtil.FireProjectile(origin: Vector3, target: Vector3, speed: numbe
 	local direction = target - origin
 	direction = if direction.Magnitude > 0.1 then direction.Unit else Vector3.new(0, 0, -1)
 	local ball = VFX.Ball(origin, 1.4, color)
+	VFX.Trail(ball, "Raio", color, 40)
+	VFX.Sound("Disparo", origin, 1.3)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { VFX.Folder, folder }
@@ -232,8 +236,9 @@ function EnemyUtil.FireProjectile(origin: Vector3, target: Vector3, speed: numbe
 
 		if hit or traveled > 150 then
 			connection:Disconnect()
-			ball:Destroy()
+			VFX.Retire(ball)
 			VFX.Burst(nextPosition, color, 5, 0.3)
+			VFX.Emit(nextPosition, "Impacto", 8, color)
 			if victim then
 				EnemyUtil.HurtPlayer(victim, damage)
 			end

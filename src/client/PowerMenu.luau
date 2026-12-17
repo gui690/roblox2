@@ -9,6 +9,15 @@ local Powers = require(Shared:WaitForChild("Powers"))
 local Net = require(Shared:WaitForChild("Net"))
 local UI = require(script.Parent:WaitForChild("UI"))
 local Hud = require(script.Parent:WaitForChild("Hud"))
+local Effects = require(script.Parent:WaitForChild("Effects"))
+
+-- Som do resultado de cada raridade
+local RESULT_SOUND = {
+	["Comum"] = "Acerto",
+	["Raro"] = "Choque",
+	["Épico"] = "Escudo",
+	["Lendário"] = "Vitoria",
+}
 
 local make, corner, stroke = UI.make, UI.corner, UI.stroke
 local FONT = UI.FONT
@@ -333,6 +342,9 @@ for i, id in Powers.Order do
 	}, { corner(10) })
 
 	button.Activated:Connect(function()
+		if button.Active then
+			Effects.Play("Clique")
+		end
 		SelectPower:FireServer(id)
 	end)
 	cards[id] = { Frame = frame, Button = button, Lock = lock }
@@ -415,6 +427,7 @@ local function playRoulette(resultId: string, isNew: boolean, autoEquipped: bool
 		local delay = 0.03 + 0.17 * t * t -- começa rápido, termina devagar
 		elapsed += delay
 		showPower(if i == steps then resultId else Powers.Order[math.random(1, #Powers.Order)])
+		Effects.Play("Tique", 0.8 + t * 0.6) -- fica mais agudo perto do fim
 		task.wait(delay)
 	end
 	if elapsed < ROULETTE_TIME then
@@ -426,6 +439,23 @@ local function playRoulette(resultId: string, isNew: boolean, autoEquipped: bool
 	TweenService:Create(rouletteScale, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Scale = 1 }):Play()
 
 	local rarity = rarityOf(resultId)
+	local rarityName = Powers.List[resultId].Rarity
+	Effects.Play(RESULT_SOUND[rarityName] or "Acerto")
+	if rarityName == "Épico" or rarityName == "Lendário" then
+		-- brilho na roleta e na tela
+		local flash = make("Frame", {
+			Size = UDim2.fromScale(1, 1),
+			BackgroundColor3 = rarity.Color,
+			BackgroundTransparency = 0.2,
+			ZIndex = 20,
+			Parent = rouletteBox,
+		}, { corner(10) })
+		TweenService:Create(flash, TweenInfo.new(0.8), { BackgroundTransparency = 1 }):Play()
+		task.delay(0.9, function()
+			flash:Destroy()
+		end)
+		Effects.Shake(if rarityName == "Lendário" then 1.2 else 0.5)
+	end
 	if isNew then
 		rouletteInfo.Text = if autoEquipped then "NOVO! (equipado)" else "NOVO! Equipe na coleção →"
 		rouletteInfo.TextColor3 = Color3.fromRGB(120, 255, 140)
@@ -463,6 +493,7 @@ spinButton.Activated:Connect(function()
 		Hud.Notify("Sem giros! Suba de nível, derrote o chefe ou espere o giro grátis.", Color3.fromRGB(200, 200, 200))
 		return
 	end
+	Effects.Play("Clique")
 	spinning = true
 	waitingServer = true
 	requestNumber += 1

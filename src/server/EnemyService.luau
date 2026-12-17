@@ -33,12 +33,18 @@ local function meleeAttack(enemy: Enemy, targetRoot: BasePart)
 	rig.Humanoid:MoveTo(rig.Root.Position)
 	faceTowards(rig.Root, targetRoot.Position)
 	rig.PlayAttack()
+	VFX.Sound("Golpe", rig.Root.Position, if def.Scale > 1 then 0.7 else 1)
 	task.wait(0.35) -- tempo para o jogador reagir
 	if rig.Humanoid.Health <= 0 or rig.Humanoid:GetAttribute("Frozen") then
 		return
 	end
 	local hitPoint = rig.Root.Position + rig.Root.CFrame.LookVector * (def.AttackRange * 0.5)
 	VFX.Burst(hitPoint, def.HeadColor, def.AttackRange * 1.2, 0.25)
+	VFX.Emit(hitPoint, "Impacto", 10, def.HeadColor)
+	if def.Scale > 1 then
+		VFX.Emit(hitPoint - Vector3.new(0, 3, 0), "Poeira", 12)
+		VFX.Shake(hitPoint, 0.5, 25)
+	end
 	EnemyUtil.HurtPlayersInRadius(hitPoint, def.AttackRange * 0.75, def.Damage)
 end
 
@@ -146,6 +152,9 @@ function EnemyService.Spawn(typeName: string, position: Vector3, home: Vector3, 
 
 	rig.Humanoid.Died:Connect(function()
 		enemies[rig.Humanoid] = nil
+		-- some numa nuvem de sombra
+		VFX.Emit(rig.Root.Position, "Sombra", 40)
+		VFX.Sound("Sombra", rig.Root.Position, 0.8)
 		task.delay(3, function()
 			rig.Model:Destroy()
 		end)

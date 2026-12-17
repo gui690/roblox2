@@ -92,12 +92,30 @@ Dica: o Gelo deixa inimigos lentos e congela os normais, mas o chefe só fica um
 Cada habilidade gasta **energia** (regenera sozinha) e tem **tempo de recarga**.
 Causar dano dá XP; cada nível aumenta o dano em 5%.
 
+## Sons e partículas
+
+- Cada poder tem um **tema** de partículas (`Theme` em `Powers.luau`): Fogo, Raio, Gelo, Vento,
+  Sombra e Estrela. Os projéteis deixam rastro, os impactos soltam faíscas, e há poeira no chão.
+- Bola de Fogo, Explosão Solar, Cometa, Supernova e os ataques do chefe usam **explosões de verdade**
+  do Roblox, com som e efeito embutidos. Elas não causam dano extra: o dano continua sendo do nosso sistema.
+- **Tremor de câmera** em impactos fortes: Despertar, explosões e todos os ataques do chefe.
+- Sons de interface: tique da roleta, som por raridade e som de subir de nível.
+
+**Trocar sons:** abra `src/shared/Sounds.luau`. Cada som tem uma lista de IDs. O jogo testa
+cada um ao entrar e usa o primeiro que carregar. Os padrões são sons clássicos que vêm dentro do Roblox.
+Para usar um som da **Creator Store** (os feitos "by Roblox" são públicos), coloque
+`"rbxassetid://NUMERO"` como **primeiro** item da lista. Se nenhum som de uma lista carregar,
+aparece um aviso `[Sons]` no Output dizendo qual.
+
+**Criar um tema de partículas:** em `src/server/VFX.luau`, copie um item de `PRESETS` e use o nome no `Theme` do poder.
+
 ## Como o código está organizado
 
 ```
 src/
   shared/            (ReplicatedStorage.Shared — servidor e cliente leem)
     Powers.luau      ← TODA a configuração: poderes, raridades, giros, dano, recarga, energia, níveis
+    Sounds.luau      ← lista de sons (troque os IDs aqui)
     Net.luau         ← RemoteEvents
   server/            (ServerScriptService.Server)
     init.server.luau ← inicia tudo
@@ -112,9 +130,10 @@ src/
     BossService      ← o chefão e seus ataques
     EnemyUtil        ← criar personagem R15, animações, ferir jogadores
     MapService       ← acampamento, arena, placas e caminhos
-    VFX              ← efeitos visuais
+    VFX              ← efeitos: formas neon, partículas por tema, explosões, sons, tremor
   client/            (StarterPlayerScripts.Client)
     init.client.luau ← teclado, toque e mira
+    Effects          ← toca os sons e treme a câmera
     Hud              ← interface (barras, botões, avisos, barra do chefe)
     PowerMenu        ← tela de Poderes: roleta e coleção
     UI               ← ajudantes para criar interface
@@ -131,6 +150,6 @@ Ele entra na roleta sozinho. Use qualquer `Kind` que já existe
 Para um comportamento totalmente novo, crie uma função com esse nome em `src/server/Abilities.luau`.
 
 ## Ideias para os próximos passos
-- Animações de ataque e efeitos com partículas/sons
+- Animações de ataque próprias para cada poder
 - Mapa com arena PvP e zona segura
 - Loja com Game Pass e ranking (leaderstats)

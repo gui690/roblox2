@@ -7,6 +7,7 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Powers = require(Shared:WaitForChild("Powers"))
 local Net = require(Shared:WaitForChild("Net"))
 local Hud = require(script:WaitForChild("Hud"))
+require(script:WaitForChild("Effects")) -- sons e tremor de câmera
 local PowerMenu = require(script:WaitForChild("PowerMenu"))
 
 local player = Players.LocalPlayer

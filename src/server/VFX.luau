@@ -1,9 +1,213 @@
--- VFX: efeitos visuais simples feitos com peças Neon (não precisam de assets).
--- Depois você pode trocar por ParticleEmitters/MeshParts mais bonitos.
+-- VFX: efeitos visuais e sonoros.
+-- * Formas Neon (esferas, anéis, feixes) feitas com peças, sem precisar de assets
+-- * Partículas por TEMA (Fogo, Raio, Gelo, Vento, Sombra, Estrela...) com texturas do próprio Roblox
+-- * Explosões reais (objeto Explosion: tem som e efeito embutidos, mas aqui NÃO causam dano)
+-- * Sons e tremor de câmera: o servidor avisa os clientes, que tocam (ver src/client/Effects.luau)
 local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
 
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Net = require(Shared:WaitForChild("Net"))
+
 local VFX = {}
+
+local EffectRemote = Net.Get("Effect")
+
+---------------------------------------------------------------------------
+-- Partículas
+
+local TEXTURE = {
+	Fire = "rbxasset://textures/particles/fire_main.dds",
+	Spark = "rbxasset://textures/particles/sparkles_main.dds",
+	Smoke = "rbxasset://textures/particles/smoke_main.dds",
+}
+
+type Preset = {
+	Texture: string,
+	Colors: { Color3 },
+	Size: { number }, -- tamanho no início e no fim
+	Speed: { number }, -- mínimo e máximo
+	Lifetime: { number },
+	Light: number, -- 0 = normal, 1 = brilha
+	Transparency: { number }?,
+	Gravity: number?, -- puxa para baixo (negativo) ou sobe (positivo)
+	Drag: number?,
+}
+
+-- Você pode criar temas novos aqui e usar o nome no campo Theme do poder.
+local PRESETS: { [string]: Preset } = {
+	Fogo = {
+		Texture = TEXTURE.Fire,
+		Colors = { Color3.fromRGB(255, 220, 90), Color3.fromRGB(255, 80, 20) },
+		Size = { 2.2, 0.2 },
+		Speed = { 10, 28 },
+		Lifetime = { 0.4, 0.8 },
+		Light = 1,
+		Gravity = 12,
+		Drag = 4,
+	},
+	Raio = {
+		Texture = TEXTURE.Spark,
+		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(80, 190, 255) },
+		Size = { 1.6, 0 },
+		Speed = { 25, 50 },
+		Lifetime = { 0.15, 0.4 },
+		Light = 1,
+		Drag = 6,
+	},
+	Gelo = {
+		Texture = TEXTURE.Spark,
+		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(150, 220, 255) },
+		Size = { 1.2, 0.1 },
+		Speed = { 8, 20 },
+		Lifetime = { 0.5, 1.1 },
+		Light = 0.6,
+		Gravity = -35,
+	},
+	Vento = {
+		Texture = TEXTURE.Smoke,
+		Colors = { Color3.fromRGB(220, 255, 235), Color3.fromRGB(120, 240, 170) },
+		Size = { 1.5, 4 },
+		Speed = { 25, 45 },
+		Lifetime = { 0.3, 0.6 },
+		Light = 0.3,
+		Transparency = { 0.5, 1 },
+		Drag = 5,
+	},
+	Sombra = {
+		Texture = TEXTURE.Smoke,
+		Colors = { Color3.fromRGB(120, 50, 200), Color3.fromRGB(15, 5, 25) },
+		Size = { 2, 5 },
+		Speed = { 5, 14 },
+		Lifetime = { 0.6, 1.2 },
+		Light = 0,
+		Transparency = { 0.2, 1 },
+		Gravity = 4,
+		Drag = 2,
+	},
+	Estrela = {
+		Texture = TEXTURE.Spark,
+		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 200, 80) },
+		Size = { 1.8, 0 },
+		Speed = { 15, 40 },
+		Lifetime = { 0.5, 1.1 },
+		Light = 1,
+		Drag = 3,
+	},
+	Impacto = {
+		Texture = TEXTURE.Spark,
+		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 255, 255) },
+		Size = { 1, 0 },
+		Speed = { 15, 30 },
+		Lifetime = { 0.15, 0.35 },
+		Light = 1,
+		Drag = 6,
+	},
+	Poeira = {
+		Texture = TEXTURE.Smoke,
+		Colors = { Color3.fromRGB(150, 140, 130), Color3.fromRGB(90, 85, 80) },
+		Size = { 3, 7 },
+		Speed = { 6, 14 },
+		Lifetime = { 0.8, 1.4 },
+		Light = 0,
+		Transparency = { 0.4, 1 },
+		Drag = 3,
+	},
+}
+
+local function configure(emitter: ParticleEmitter, presetName: string, color: Color3?)
+	local preset = PRESETS[presetName] or PRESETS.Impacto
+	emitter.Texture = preset.Texture
+	local first = color or preset.Colors[1]
+	local last = if color then color:Lerp(Color3.new(0, 0, 0), 0.3) else preset.Colors[2]
+	-- com cor personalizada, mantém o "brilho branco" do começo de algumas partículas
+	if color and preset.Colors[1] == Color3.fromRGB(255, 255, 255) then
+		first = Color3.new(1, 1, 1)
+		last = color
+	end
+	emitter.Color = ColorSequence.new(first, last)
+	emitter.Size = NumberSequence.new(preset.Size[1], preset.Size[2])
+	emitter.Speed = NumberRange.new(preset.Speed[1], preset.Speed[2])
+	emitter.Lifetime = NumberRange.new(preset.Lifetime[1], preset.Lifetime[2])
+	emitter.LightEmission = preset.Light
+	local t = preset.Transparency or { 0, 1 }
+	emitter.Transparency = NumberSequence.new(t[1], t[2])
+	emitter.Acceleration = Vector3.new(0, preset.Gravity or 0, 0)
+	emitter.Drag = preset.Drag or 0
+	emitter.Rotation = NumberRange.new(0, 360)
+	emitter.RotSpeed = NumberRange.new(-180, 180)
+	emitter.SpreadAngle = Vector2.new(180, 180)
+	emitter.Rate = 0
+end
+
+-- Explosão de partículas num ponto
+function VFX.Emit(position: Vector3, presetName: string, count: number, color: Color3?)
+	local holder = Instance.new("Part")
+	holder.Anchored = true
+	holder.CanCollide = false
+	holder.CanQuery = false
+	holder.CanTouch = false
+	holder.Transparency = 1
+	holder.Size = Vector3.one * 0.2
+	holder.CFrame = CFrame.new(position)
+	holder.Parent = workspace:FindFirstChild("Efeitos") or workspace
+	local emitter = Instance.new("ParticleEmitter")
+	configure(emitter, presetName, color)
+	emitter.Parent = holder
+	emitter:Emit(count)
+	Debris:AddItem(holder, 2.5)
+end
+
+-- Rastro contínuo preso a uma peça (ex.: projétil). Some junto com a peça.
+function VFX.Trail(part: BasePart, presetName: string, color: Color3?, rate: number?)
+	local emitter = Instance.new("ParticleEmitter")
+	configure(emitter, presetName, color)
+	emitter.Speed = NumberRange.new(1, 4)
+	emitter.Rate = rate or 60
+	emitter.LockedToPart = false
+	emitter.Parent = part
+	return emitter
+end
+
+-- Some com a peça, mas deixa as partículas já lançadas terminarem
+function VFX.Retire(part: BasePart)
+	part.Transparency = 1
+	for _, child in part:GetDescendants() do
+		if child:IsA("ParticleEmitter") then
+			child.Enabled = false
+		elseif child:IsA("Light") then
+			child:Destroy()
+		end
+	end
+	Debris:AddItem(part, 1.5)
+end
+
+-- Explosão "de verdade" do Roblox: luz, fumaça e SOM embutidos. Não causa dano.
+function VFX.Explosion(position: Vector3, radius: number)
+	local explosion = Instance.new("Explosion")
+	explosion.Position = position
+	explosion.BlastRadius = radius
+	explosion.BlastPressure = 0 -- não empurra nada
+	explosion.DestroyJointRadiusPercent = 0 -- não mata ninguém (o dano é do nosso sistema)
+	explosion.ExplosionType = Enum.ExplosionType.NoCraters
+	explosion.Parent = workspace
+end
+
+---------------------------------------------------------------------------
+-- Sons e tremor (tocados pelos clientes)
+
+-- Toca um som de src/shared/Sounds.luau nesta posição para todos por perto
+function VFX.Sound(name: string, position: Vector3, pitch: number?)
+	EffectRemote:FireAllClients("Sound", name, position, pitch)
+end
+
+-- Treme a câmera de quem estiver até "radius" studs (força 0.3 = leve, 1.5 = forte)
+function VFX.Shake(position: Vector3, intensity: number, radius: number)
+	EffectRemote:FireAllClients("Shake", position, intensity, radius)
+end
+
+---------------------------------------------------------------------------
+-- Formas
 
 local folder = workspace:FindFirstChild("Efeitos")
 if not folder then
@@ -155,7 +359,7 @@ function VFX.AttachSphere(root: BasePart, color: Color3, diameter: number): Part
 end
 
 -- Aura do Despertar: brilho + partículas. Retorna uma função que remove tudo.
-function VFX.AttachAura(character: Model, color: Color3): () -> ()
+function VFX.AttachAura(character: Model, color: Color3, theme: string?): () -> ()
 	local root = character:FindFirstChild("HumanoidRootPart")
 	local highlight = Instance.new("Highlight")
 	highlight.FillColor = color
@@ -166,18 +370,12 @@ function VFX.AttachAura(character: Model, color: Color3): () -> ()
 	local emitter: ParticleEmitter? = nil
 	if root then
 		local e = Instance.new("ParticleEmitter")
-		e.Color = ColorSequence.new(color)
-		e.LightEmission = 1
-		e.Rate = 40
-		e.Lifetime = NumberRange.new(0.5, 0.9)
+		configure(e, theme or "Estrela", color)
+		e.Rate = 45
 		e.Speed = NumberRange.new(4, 8)
 		e.SpreadAngle = Vector2.new(25, 25)
 		e.EmissionDirection = Enum.NormalId.Top
-		e.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1.2),
-			NumberSequenceKeypoint.new(1, 0),
-		})
-		e.Transparency = NumberSequence.new(0.2, 1)
+		e.Acceleration = Vector3.new(0, 6, 0)
 		e.Parent = root
 		emitter = e
 	end

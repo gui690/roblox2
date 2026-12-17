@@ -11,6 +11,7 @@ local REMOTES = {
 	"Spin", -- cliente -> servidor: girar a roleta
 	"SpinResult", -- servidor -> cliente: (idDoPoder, eNovo, equipouSozinho)
 	"BuySpins", -- cliente -> servidor: comprar giros com Robux
+	"Effect", -- servidor -> clientes: ("Sound", nome, posicao, tom) ou ("Shake", posicao, forca, raio)
 }
 
 local folder: Folder

@@ -104,6 +104,8 @@ function Combat.Damage(attacker: Player, humanoid: Humanoid, baseDamage: number,
 	local root = Combat.GetRoot(humanoid)
 	if root then
 		DamageNumber:FireClient(attacker, root.Position + Vector3.new(0, 3, 0), math.floor(dealt), color or Color3.new(1, 1, 1))
+		VFX.Emit(root.Position, "Impacto", 10, color)
+		VFX.Sound("Acerto", root.Position)
 	end
 
 	DataService.AddXP(attacker, dealt * XP_PER_DAMAGE)
@@ -150,6 +152,8 @@ function Combat.Slow(humanoid: Humanoid, factor: number, duration: number)
 		local root = Combat.GetRoot(humanoid)
 		if root then
 			VFX.IceBlock(root.Position, duration)
+			VFX.Emit(root.Position, "Gelo", 25)
+			VFX.Sound("Gelo", root.Position, 0.8)
 		end
 	end
 

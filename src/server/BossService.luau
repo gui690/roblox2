@@ -94,6 +94,10 @@ local function spawnBoss()
 	end)
 
 	announce(("⚠ %s apareceu na Arena do Chefe!"):format(cfg.Name))
+	VFX.Emit(root.Position, "Sombra", 120, cfg.Color)
+	VFX.Trail(root, "Fogo", cfg.Color, 15) -- aura de fogo constante
+	VFX.Sound("Rugido", root.Position)
+	VFX.Shake(root.Position, 1, cfg.ArenaRadius * 2)
 
 	local contributors: { [Player]: number } = {}
 	local enraged = false
@@ -126,6 +130,10 @@ local function spawnBoss()
 		end
 		VFX.Burst(ground, cfg.Color, a.Radius * 2, 0.5)
 		VFX.Ring(ground + Vector3.new(0, 0.3, 0), Color3.new(1, 1, 1), a.Radius * 2.4, 0.5, true)
+		VFX.Explosion(ground, a.Radius * 0.6)
+		VFX.Emit(ground, "Poeira", 50)
+		VFX.Emit(ground, "Fogo", 40, cfg.Color)
+		VFX.Shake(ground, 1.2, a.Radius * 4)
 		EnemyUtil.HurtPlayersInRadius(ground, a.Radius, a.Damage, true)
 	end
 
@@ -151,6 +159,9 @@ local function spawnBoss()
 			for _, point in points do
 				VFX.Beam(point + Vector3.new(12, 70, 0), point, cfg.Color, 4, 0.3)
 				VFX.Burst(point, cfg.Color, a.Radius * 2.2, 0.45)
+				VFX.Explosion(point, a.Radius * 0.6)
+				VFX.Emit(point, "Fogo", 30, cfg.Color)
+				VFX.Shake(point, 0.8, a.Radius * 5)
 				EnemyUtil.HurtPlayersInRadius(point, a.Radius, a.Damage, true)
 			end
 			task.wait(0.3)
@@ -197,11 +208,16 @@ local function spawnBoss()
 		end
 
 		rig.PlayAttack()
+		VFX.Sound("Avanco", start, 0.5)
+		VFX.Sound("Rugido", start, 0.8)
 		local steps = 10
 		local hitPlayers: { [Player]: boolean } = {}
 		for i = 1, steps do
 			local point = start:Lerp(finish, i / steps)
 			model:PivotTo(CFrame.lookAt(point, point + direction))
+			if i % 2 == 0 then
+				VFX.Emit(EnemyUtil.Ground(point), "Poeira", 8)
+			end
 			for _, player in Players:GetPlayers() do
 				local playerRoot = EnemyUtil.AliveRoot(player)
 				if playerRoot and not hitPlayers[player] then
@@ -215,15 +231,19 @@ local function spawnBoss()
 			task.wait(0.03)
 		end
 		VFX.Burst(finish, cfg.Color, 14, 0.4)
+		VFX.Emit(finish, "Poeira", 30)
+		VFX.Shake(finish, 1, 50)
 	end
 
 	local function summon()
 		local a = cfg.Summon
 		announce(cfg.Name .. " chamou reforços!")
 		VFX.Burst(root.Position, cfg.Color, 30, 0.6)
+		VFX.Sound("Sombra", root.Position, 0.5)
 		for i = 1, a.Count do
 			local angle = (i / a.Count) * math.pi * 2
 			local position = root.Position + Vector3.new(math.cos(angle) * 12, 0, math.sin(angle) * 12)
+			VFX.Emit(position, "Sombra", 40)
 			EnemyService.Spawn(a.Type, EnemyUtil.Ground(position), cfg.ArenaCenter, cfg.ArenaRadius)
 		end
 	end
@@ -234,6 +254,10 @@ local function spawnBoss()
 		Combat.SetBaseSpeed(humanoid, cfg.EnragedWalkSpeed)
 		highlight.FillTransparency = 0.5
 		VFX.Burst(root.Position, cfg.Color, 40, 0.8)
+		VFX.Emit(root.Position, "Fogo", 120, cfg.Color)
+		VFX.Trail(root, "Fogo", Color3.fromRGB(255, 140, 30), 40) -- aura mais forte
+		VFX.Sound("Rugido", root.Position, 0.4)
+		VFX.Shake(root.Position, 1.5, cfg.ArenaRadius * 3)
 		announce(("🔥 %s ficou FURIOSO!"):format(cfg.Name))
 	end
 
@@ -242,6 +266,11 @@ local function spawnBoss()
 	humanoid.Died:Connect(function()
 		state:SetAttribute("Active", false)
 		state:SetAttribute("Health", 0)
+		VFX.Explosion(root.Position, 20)
+		VFX.Emit(root.Position, "Estrela", 150, Color3.fromRGB(255, 220, 80))
+		VFX.Emit(root.Position, "Sombra", 100, cfg.Color)
+		VFX.Sound("Vitoria", root.Position)
+		VFX.Shake(root.Position, 1.5, cfg.ArenaRadius * 3)
 		announce(("🏆 %s foi derrotado!"):format(cfg.Name), Color3.fromRGB(255, 220, 80))
 		for player, dealt in contributors do
 			if player.Parent and dealt > 0 then

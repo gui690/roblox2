@@ -100,6 +100,7 @@ local function onCast(player: Player, key: unknown, target: unknown)
 		Humanoid = humanoid,
 		Ability = ability,
 		Color = power.Color,
+		Theme = power.Theme or "Impacto",
 		Target = target :: Vector3,
 	})
 	busy[player] = nil
@@ -162,10 +163,14 @@ local function onAwaken(player: Player)
 	player:SetAttribute("CD_" .. cfg.Key, now() + cfg.Cooldown)
 	player:SetAttribute("Awakened", true)
 	player:SetAttribute("Energy", Powers.MaxEnergy)
-	auraCleanup[player] = VFX.AttachAura(character, power.Color)
+	auraCleanup[player] = VFX.AttachAura(character, power.Color, power.Theme)
 	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if root then
 		VFX.Burst(root.Position, power.Color, 24, 0.7)
+		VFX.Emit(root.Position, power.Theme or "Estrela", 80, power.Color)
+		VFX.Emit(root.Position - Vector3.new(0, 2.5, 0), "Poeira", 25)
+		VFX.Sound("Despertar", root.Position)
+		VFX.Shake(root.Position, 0.8, 40)
 	end
 	Notify:FireClient(player, "DESPERTAR! Dano x" .. cfg.DamageMultiplier, power.Color)
 

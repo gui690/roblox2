@@ -40,6 +40,7 @@ local REMOTES = {
 	"Spin", -- cliente -> servidor: girar a roleta
 	"SpinResult", -- servidor -> cliente: (idDoPoder, eNovo, equipouSozinho)
 	"BuySpins", -- cliente -> servidor: comprar giros com Robux
+	"Effect", -- servidor -> clientes: ("Sound", nome, posicao, tom) ou ("Shake", posicao, forca, raio)
 }
 
 local folder: Folder
@@ -134,6 +135,7 @@ Powers.Spin = {
 Powers.List = {
 	Chama = {
 		Rarity = "Comum",
+		Theme = "Fogo", -- partículas e sons (ver src/server/VFX.luau)
 		Name = "Chama Infernal",
 		Description = "Fogo explosivo. Muito dano em área.",
 		Color = Color3.fromRGB(255, 110, 30),
@@ -149,10 +151,12 @@ Powers.List = {
 				Size = 2.5,
 				HitRadius = 3,
 				ExplosionRadius = 8,
+				Explode = true, -- explosão de verdade (som + efeito do Roblox)
 			},
 			X = {
 				Name = "Explosão Solar",
 				Kind = "AreaBurst",
+				Explode = true,
 				Cooldown = 6,
 				Energy = 30,
 				Damage = 35,
@@ -172,6 +176,7 @@ Powers.List = {
 
 	Raio = {
 		Rarity = "Raro",
+		Theme = "Raio", -- partículas e sons (ver src/server/VFX.luau)
 		Name = "Tempestade Viva",
 		Description = "Velocidade e ataques à distância.",
 		Color = Color3.fromRGB(90, 200, 255),
@@ -210,6 +215,7 @@ Powers.List = {
 
 	Gelo = {
 		Rarity = "Comum",
+		Theme = "Gelo", -- partículas e sons (ver src/server/VFX.luau)
 		Name = "Gelo Eterno",
 		Description = "Controle: deixa inimigos lentos e congelados.",
 		Color = Color3.fromRGB(170, 235, 255),
@@ -251,6 +257,7 @@ Powers.List = {
 
 	Sombra = {
 		Rarity = "Épico",
+		Theme = "Sombra", -- partículas e sons (ver src/server/VFX.luau)
 		Name = "Sombra Faminta",
 		Description = "Assassino: teleporta e rouba vida.",
 		Color = Color3.fromRGB(150, 60, 255),
@@ -289,6 +296,7 @@ Powers.List = {
 
 	Vendaval = {
 		Rarity = "Raro",
+		Theme = "Vento", -- partículas e sons (ver src/server/VFX.luau)
 		Name = "Vendaval Cortante",
 		Description = "Vento rápido: alcance longo e mobilidade.",
 		Color = Color3.fromRGB(140, 255, 190),
@@ -331,6 +339,7 @@ Powers.List = {
 
 	Estelar = {
 		Rarity = "Lendário",
+		Theme = "Estrela", -- partículas e sons (ver src/server/VFX.luau)
 		Name = "Coração Estelar",
 		Description = "O poder das estrelas. Dano enorme.",
 		Color = Color3.fromRGB(255, 220, 120),
@@ -338,6 +347,7 @@ Powers.List = {
 			Z = {
 				Name = "Cometa",
 				Kind = "Strike",
+				Explode = true,
 				Cooldown = 2,
 				Energy = 15,
 				Damage = 38,
@@ -348,6 +358,7 @@ Powers.List = {
 			X = {
 				Name = "Supernova",
 				Kind = "AreaBurst",
+				Explode = true,
 				Cooldown = 8,
 				Energy = 40,
 				Damage = 60,
@@ -404,13 +415,56 @@ return Powers
 ]]></string>
         </Properties>
       </Item>
+      <Item class="ModuleScript" referent="5">
+        <Properties>
+          <string name="Name">Sounds</string>
+          <string name="Source"><![CDATA[-- Sounds: TODOS os sons do jogo.
+-- Cada som tem uma lista de candidatos ("Ids"). Ao entrar, o cliente testa cada um
+-- e usa o PRIMEIRO que carregar. Os padrões são sons clássicos que já vêm no Roblox.
+--
+-- Para trocar por um som da Creator Store (Audio feito "by Roblox" é público):
+--   coloque "rbxassetid://NUMERO" como PRIMEIRO item da lista.
+-- Volume vai de 0 a 1+. Pitch muda o tom (1 = normal, 0.5 = mais grave).
+
+local Sounds = {}
+
+Sounds.List = {
+	-- Habilidades
+	Disparo = { Volume = 0.5, Ids = { "rbxasset://sounds/Rocket whoosh 01.wav", "rbxasset://sounds/swoosh.wav", "rbxasset://sounds/swoosh.mp3" } },
+	Fogo = { Volume = 0.6, Ids = { "rbxasset://sounds/Rocket shot.wav", "rbxasset://sounds/swoosh.wav", "rbxasset://sounds/swoosh.mp3" } },
+	Choque = { Volume = 0.55, Ids = { "rbxasset://sounds/electronicpingshort.wav", "rbxasset://sounds/electronicpingshort.mp3" } },
+	Gelo = { Volume = 0.6, Ids = { "rbxasset://sounds/glassbreak.wav", "rbxasset://sounds/ice.mp3", "rbxasset://sounds/ice2.mp3" } },
+	Sombra = { Volume = 0.6, Pitch = 0.6, Ids = { "rbxasset://sounds/swoosh.wav", "rbxasset://sounds/swoosh.mp3" } },
+	Avanco = { Volume = 0.6, Ids = { "rbxasset://sounds/swordlunge.wav", "rbxasset://sounds/swordlunge.mp3" } },
+	Escudo = { Volume = 0.6, Ids = { "rbxasset://sounds/unsheath.wav", "rbxasset://sounds/unsheath.mp3" } },
+	Despertar = { Volume = 0.8, Ids = { "rbxasset://sounds/Launching rocket.wav", "rbxasset://sounds/flashbulb.wav", "rbxasset://sounds/flashbulb.mp3" } },
+
+	-- Combate
+	Acerto = { Volume = 0.35, Ids = { "rbxasset://sounds/hit.wav", "rbxasset://sounds/hit.mp3", "rbxasset://sounds/collide.wav" } },
+	Golpe = { Volume = 0.6, Ids = { "rbxasset://sounds/swordslash.wav", "rbxasset://sounds/swordslash.mp3" } },
+	Dano = { Volume = 0.5, Pitch = 0.8, Ids = { "rbxasset://sounds/hit.wav", "rbxasset://sounds/hit.mp3", "rbxasset://sounds/collide.wav" } },
+	Rugido = { Volume = 1, Pitch = 0.5, Ids = { "rbxasset://sounds/bass.wav", "rbxasset://sounds/bass.mp3" } },
+
+	-- Interface
+	Tique = { Volume = 0.35, Ids = { "rbxasset://sounds/clickfast.wav", "rbxasset://sounds/clickfast.mp3", "rbxasset://sounds/button.wav" } },
+	Clique = { Volume = 0.4, Ids = { "rbxasset://sounds/button.wav", "rbxasset://sounds/button.mp3" } },
+	Vitoria = { Volume = 0.6, Ids = { "rbxasset://sounds/victory.wav", "rbxasset://sounds/victory.mp3" } },
+}
+
+-- Até onde (em studs) os sons 3D são ouvidos
+Sounds.MaxDistance = 250
+
+return Sounds
+]]></string>
+        </Properties>
+      </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="5">
+  <Item class="ServerScriptService" referent="6">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Script" referent="6">
+    <Item class="Script" referent="7">
       <Properties>
         <string name="Name">Server</string>
         <token name="RunContext">0</token>
@@ -434,7 +488,7 @@ BossService.Start()
 print("[PoderesAnime] servidor iniciado")
 ]]></string>
       </Properties>
-      <Item class="ModuleScript" referent="7">
+      <Item class="ModuleScript" referent="8">
         <Properties>
           <string name="Name">Abilities</string>
           <string name="Source"><![CDATA[-- Abilities: um comportamento por "Kind" (definido em src/shared/Powers.luau).
@@ -452,10 +506,37 @@ export type Context = {
 	Humanoid: Humanoid,
 	Ability: { [string]: any },
 	Color: Color3,
+	Theme: string, -- tema de partículas do poder (Fogo, Raio, Gelo...)
 	Target: Vector3,
 }
 
 local Abilities = {}
+
+-- Som principal de cada tema (nomes de src/shared/Sounds.luau)
+local THEME_SOUND = {
+	Fogo = "Fogo",
+	Raio = "Choque",
+	Gelo = "Gelo",
+	Vento = "Disparo",
+	Sombra = "Sombra",
+	Estrela = "Choque",
+}
+
+local function themeSound(ctx: Context): string
+	return THEME_SOUND[ctx.Theme] or "Disparo"
+end
+
+-- Impacto com partículas, som e (se Explode = true) explosão + tremor
+local function impact(ctx: Context, position: Vector3, radius: number)
+	VFX.Emit(position, ctx.Theme, math.clamp(math.floor(radius * 4), 12, 80), ctx.Color)
+	if ctx.Ability.Explode then
+		VFX.Explosion(position, radius)
+		VFX.Shake(position, 0.4 + radius / 30, radius * 4)
+	else
+		VFX.Sound(themeSound(ctx), position)
+		VFX.Shake(position, 0.15 + radius / 60, radius * 3)
+	end
+end
 
 local function rayParams(ctx: Context): RaycastParams
 	local params = RaycastParams.new()
@@ -508,6 +589,8 @@ function Abilities.Projectile(ctx: Context)
 	direction = if direction.Magnitude > 0.1 then direction.Unit else ctx.Root.CFrame.LookVector
 
 	local ball = VFX.Ball(origin, a.Size or 2, ctx.Color)
+	VFX.Trail(ball, ctx.Theme, ctx.Color)
+	VFX.Sound(if ctx.Theme == "Fogo" then "Fogo" else "Disparo", origin)
 	local params = rayParams(ctx)
 	local position = origin
 	local traveled = 0
@@ -522,9 +605,10 @@ function Abilities.Projectile(ctx: Context)
 		local touched = Combat.GetTargets(ctx.Player, nextPosition, a.HitRadius or 3)
 		if #touched > 0 or wallHit or traveled >= a.Range then
 			connection:Disconnect()
-			ball:Destroy()
+			VFX.Retire(ball)
 			local radius = math.max(a.ExplosionRadius or 0, a.HitRadius or 3)
 			VFX.Burst(nextPosition, ctx.Color, radius * 2)
+			impact(ctx, nextPosition, radius)
 			hitAll(ctx, Combat.GetTargets(ctx.Player, nextPosition, radius), a.Damage)
 			return
 		end
@@ -547,6 +631,8 @@ function Abilities.AreaBurst(ctx: Context)
 	end
 	VFX.Burst(center, ctx.Color, a.Radius * 2, 0.5)
 	VFX.Ring(ground, ctx.Color, a.Radius * 2.2, 0.6, true)
+	VFX.Emit(ground, "Poeira", math.floor(a.Radius * 1.5))
+	impact(ctx, center, a.Radius)
 	hitAll(ctx, Combat.GetTargets(ctx.Player, center, a.Radius), a.Damage)
 	return true
 end
@@ -559,6 +645,8 @@ function Abilities.Strike(ctx: Context)
 	VFX.Lightning(point + Vector3.new(0, 60, 0), point, ctx.Color, 0.8)
 	VFX.Pillar(point, ctx.Color, a.Radius, 60, 0.35)
 	VFX.Burst(point, Color3.new(1, 1, 1), a.Radius * 2, 0.3)
+	VFX.Emit(point, "Poeira", 15)
+	impact(ctx, point, a.Radius)
 	hitAll(ctx, Combat.GetTargets(ctx.Player, point, a.Radius), a.Damage)
 	return true
 end
@@ -582,6 +670,11 @@ function Abilities.Dash(ctx: Context)
 	end
 
 	VFX.Beam(start, finish, ctx.Color, 3, 0.4)
+	VFX.Sound("Avanco", start)
+	VFX.Emit(start - Vector3.new(0, 2.5, 0), "Poeira", 10)
+	for i = 1, 4 do
+		VFX.Emit(start:Lerp(finish, i / 4), ctx.Theme, 10, ctx.Color)
+	end
 	ctx.Character:PivotTo(CFrame.lookAt(finish, finish + direction))
 	VFX.Burst(finish, ctx.Color, 8)
 	hitAll(ctx, hit, a.Damage)
@@ -598,8 +691,11 @@ function Abilities.Blink(ctx: Context)
 
 	VFX.Lightning(start, finish, ctx.Color, 0.6)
 	VFX.Burst(start, ctx.Color, 6, 0.3)
+	VFX.Emit(start, ctx.Theme, 20, ctx.Color)
+	VFX.Sound(themeSound(ctx), start)
 	ctx.Character:PivotTo(CFrame.lookAt(finish, finish + flatDirection(ctx)))
 	VFX.Burst(finish, ctx.Color, a.Radius * 2, 0.4)
+	impact(ctx, finish, a.Radius)
 	hitAll(ctx, Combat.GetTargets(ctx.Player, finish, a.Radius), a.Damage)
 	return true
 end
@@ -631,6 +727,8 @@ function Abilities.Chain(ctx: Context)
 		local root = Combat.GetRoot(best) :: BasePart
 		table.insert(hit, best)
 		VFX.Lightning(from, root.Position, ctx.Color, 0.5)
+		VFX.Emit(root.Position, ctx.Theme, 15, ctx.Color)
+		VFX.Sound(themeSound(ctx), root.Position, 0.9 + #hit * 0.1) -- cada pulo fica mais agudo
 		Combat.Damage(ctx.Player, best, a.Damage, ctx.Color)
 		from = root.Position
 		searchFrom = root.Position
@@ -663,8 +761,13 @@ function Abilities.ShadowStep(ctx: Context)
 	-- distância "atrás" cresce com o tamanho do alvo (chefes são grandes)
 	local behind = targetRoot.CFrame * CFrame.new(0, 0, targetRoot.Size.Z / 2 + 3)
 	VFX.Burst(ctx.Root.Position, ctx.Color, 7, 0.35)
+	VFX.Emit(ctx.Root.Position, ctx.Theme, 25, ctx.Color)
+	VFX.Sound(themeSound(ctx), ctx.Root.Position)
 	ctx.Character:PivotTo(CFrame.lookAt(behind.Position, targetRoot.Position))
 	VFX.Burst(behind.Position, ctx.Color, 9, 0.4)
+	VFX.Emit(behind.Position, ctx.Theme, 30, ctx.Color)
+	VFX.Sound("Golpe", behind.Position)
+	VFX.Shake(behind.Position, 0.4, 25)
 	Combat.Damage(ctx.Player, best, a.Damage, ctx.Color)
 	return true
 end
@@ -674,6 +777,9 @@ function Abilities.Shield(ctx: Context)
 	local humanoid = ctx.Humanoid
 	humanoid:SetAttribute("DamageReduction", a.Reduction)
 	local sphere = VFX.AttachSphere(ctx.Root, ctx.Color, 9)
+	VFX.Trail(sphere, ctx.Theme, ctx.Color, 25)
+	VFX.Emit(ctx.Root.Position, ctx.Theme, 30, ctx.Color)
+	VFX.Sound("Escudo", ctx.Root.Position)
 	task.delay(a.Duration, function()
 		sphere:Destroy()
 		if humanoid.Parent then
@@ -687,7 +793,7 @@ return Abilities
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="8">
+      <Item class="ModuleScript" referent="9">
         <Properties>
           <string name="Name">BossService</string>
           <string name="Source"><![CDATA[-- BossService: o chefão da arena.
@@ -786,6 +892,10 @@ local function spawnBoss()
 	end)
 
 	announce(("⚠ %s apareceu na Arena do Chefe!"):format(cfg.Name))
+	VFX.Emit(root.Position, "Sombra", 120, cfg.Color)
+	VFX.Trail(root, "Fogo", cfg.Color, 15) -- aura de fogo constante
+	VFX.Sound("Rugido", root.Position)
+	VFX.Shake(root.Position, 1, cfg.ArenaRadius * 2)
 
 	local contributors: { [Player]: number } = {}
 	local enraged = false
@@ -818,6 +928,10 @@ local function spawnBoss()
 		end
 		VFX.Burst(ground, cfg.Color, a.Radius * 2, 0.5)
 		VFX.Ring(ground + Vector3.new(0, 0.3, 0), Color3.new(1, 1, 1), a.Radius * 2.4, 0.5, true)
+		VFX.Explosion(ground, a.Radius * 0.6)
+		VFX.Emit(ground, "Poeira", 50)
+		VFX.Emit(ground, "Fogo", 40, cfg.Color)
+		VFX.Shake(ground, 1.2, a.Radius * 4)
 		EnemyUtil.HurtPlayersInRadius(ground, a.Radius, a.Damage, true)
 	end
 
@@ -843,6 +957,9 @@ local function spawnBoss()
 			for _, point in points do
 				VFX.Beam(point + Vector3.new(12, 70, 0), point, cfg.Color, 4, 0.3)
 				VFX.Burst(point, cfg.Color, a.Radius * 2.2, 0.45)
+				VFX.Explosion(point, a.Radius * 0.6)
+				VFX.Emit(point, "Fogo", 30, cfg.Color)
+				VFX.Shake(point, 0.8, a.Radius * 5)
 				EnemyUtil.HurtPlayersInRadius(point, a.Radius, a.Damage, true)
 			end
 			task.wait(0.3)
@@ -889,11 +1006,16 @@ local function spawnBoss()
 		end
 
 		rig.PlayAttack()
+		VFX.Sound("Avanco", start, 0.5)
+		VFX.Sound("Rugido", start, 0.8)
 		local steps = 10
 		local hitPlayers: { [Player]: boolean } = {}
 		for i = 1, steps do
 			local point = start:Lerp(finish, i / steps)
 			model:PivotTo(CFrame.lookAt(point, point + direction))
+			if i % 2 == 0 then
+				VFX.Emit(EnemyUtil.Ground(point), "Poeira", 8)
+			end
 			for _, player in Players:GetPlayers() do
 				local playerRoot = EnemyUtil.AliveRoot(player)
 				if playerRoot and not hitPlayers[player] then
@@ -907,15 +1029,19 @@ local function spawnBoss()
 			task.wait(0.03)
 		end
 		VFX.Burst(finish, cfg.Color, 14, 0.4)
+		VFX.Emit(finish, "Poeira", 30)
+		VFX.Shake(finish, 1, 50)
 	end
 
 	local function summon()
 		local a = cfg.Summon
 		announce(cfg.Name .. " chamou reforços!")
 		VFX.Burst(root.Position, cfg.Color, 30, 0.6)
+		VFX.Sound("Sombra", root.Position, 0.5)
 		for i = 1, a.Count do
 			local angle = (i / a.Count) * math.pi * 2
 			local position = root.Position + Vector3.new(math.cos(angle) * 12, 0, math.sin(angle) * 12)
+			VFX.Emit(position, "Sombra", 40)
 			EnemyService.Spawn(a.Type, EnemyUtil.Ground(position), cfg.ArenaCenter, cfg.ArenaRadius)
 		end
 	end
@@ -926,6 +1052,10 @@ local function spawnBoss()
 		Combat.SetBaseSpeed(humanoid, cfg.EnragedWalkSpeed)
 		highlight.FillTransparency = 0.5
 		VFX.Burst(root.Position, cfg.Color, 40, 0.8)
+		VFX.Emit(root.Position, "Fogo", 120, cfg.Color)
+		VFX.Trail(root, "Fogo", Color3.fromRGB(255, 140, 30), 40) -- aura mais forte
+		VFX.Sound("Rugido", root.Position, 0.4)
+		VFX.Shake(root.Position, 1.5, cfg.ArenaRadius * 3)
 		announce(("🔥 %s ficou FURIOSO!"):format(cfg.Name))
 	end
 
@@ -934,6 +1064,11 @@ local function spawnBoss()
 	humanoid.Died:Connect(function()
 		state:SetAttribute("Active", false)
 		state:SetAttribute("Health", 0)
+		VFX.Explosion(root.Position, 20)
+		VFX.Emit(root.Position, "Estrela", 150, Color3.fromRGB(255, 220, 80))
+		VFX.Emit(root.Position, "Sombra", 100, cfg.Color)
+		VFX.Sound("Vitoria", root.Position)
+		VFX.Shake(root.Position, 1.5, cfg.ArenaRadius * 3)
 		announce(("🏆 %s foi derrotado!"):format(cfg.Name), Color3.fromRGB(255, 220, 80))
 		for player, dealt in contributors do
 			if player.Parent and dealt > 0 then
@@ -1021,7 +1156,7 @@ return BossService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="9">
+      <Item class="ModuleScript" referent="10">
         <Properties>
           <string name="Name">Combat</string>
           <string name="Source"><![CDATA[-- Combat: encontrar alvos, aplicar dano, lentidão/congelamento e dar XP.
@@ -1130,6 +1265,8 @@ function Combat.Damage(attacker: Player, humanoid: Humanoid, baseDamage: number,
 	local root = Combat.GetRoot(humanoid)
 	if root then
 		DamageNumber:FireClient(attacker, root.Position + Vector3.new(0, 3, 0), math.floor(dealt), color or Color3.new(1, 1, 1))
+		VFX.Emit(root.Position, "Impacto", 10, color)
+		VFX.Sound("Acerto", root.Position)
 	end
 
 	DataService.AddXP(attacker, dealt * XP_PER_DAMAGE)
@@ -1176,6 +1313,8 @@ function Combat.Slow(humanoid: Humanoid, factor: number, duration: number)
 		local root = Combat.GetRoot(humanoid)
 		if root then
 			VFX.IceBlock(root.Position, duration)
+			VFX.Emit(root.Position, "Gelo", 25)
+			VFX.Sound("Gelo", root.Position, 0.8)
 		end
 	end
 
@@ -1208,7 +1347,7 @@ return Combat
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="10">
+      <Item class="ModuleScript" referent="11">
         <Properties>
           <string name="Name">DataService</string>
           <string name="Source"><![CDATA[-- DataService: salva/carrega os dados do jogador com DataStore.
@@ -1447,7 +1586,7 @@ return DataService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="11">
+      <Item class="ModuleScript" referent="12">
         <Properties>
           <string name="Name">DummyService</string>
           <string name="Source"><![CDATA[-- DummyService: cria bonecos de treino que renascem depois de derrotados.
@@ -1538,7 +1677,7 @@ return DummyService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="12">
+      <Item class="ModuleScript" referent="13">
         <Properties>
           <string name="Name">EnemyConfig</string>
           <string name="Source"><![CDATA[-- EnemyConfig: TODA a configuração de inimigos e do chefão fica aqui.
@@ -1632,7 +1771,7 @@ return EnemyConfig
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="13">
+      <Item class="ModuleScript" referent="14">
         <Properties>
           <string name="Name">EnemyService</string>
           <string name="Source"><![CDATA[-- EnemyService: inimigos do acampamento. Eles andam, perseguem, atacam e renascem.
@@ -1670,12 +1809,18 @@ local function meleeAttack(enemy: Enemy, targetRoot: BasePart)
 	rig.Humanoid:MoveTo(rig.Root.Position)
 	faceTowards(rig.Root, targetRoot.Position)
 	rig.PlayAttack()
+	VFX.Sound("Golpe", rig.Root.Position, if def.Scale > 1 then 0.7 else 1)
 	task.wait(0.35) -- tempo para o jogador reagir
 	if rig.Humanoid.Health <= 0 or rig.Humanoid:GetAttribute("Frozen") then
 		return
 	end
 	local hitPoint = rig.Root.Position + rig.Root.CFrame.LookVector * (def.AttackRange * 0.5)
 	VFX.Burst(hitPoint, def.HeadColor, def.AttackRange * 1.2, 0.25)
+	VFX.Emit(hitPoint, "Impacto", 10, def.HeadColor)
+	if def.Scale > 1 then
+		VFX.Emit(hitPoint - Vector3.new(0, 3, 0), "Poeira", 12)
+		VFX.Shake(hitPoint, 0.5, 25)
+	end
 	EnemyUtil.HurtPlayersInRadius(hitPoint, def.AttackRange * 0.75, def.Damage)
 end
 
@@ -1783,6 +1928,9 @@ function EnemyService.Spawn(typeName: string, position: Vector3, home: Vector3, 
 
 	rig.Humanoid.Died:Connect(function()
 		enemies[rig.Humanoid] = nil
+		-- some numa nuvem de sombra
+		VFX.Emit(rig.Root.Position, "Sombra", 40)
+		VFX.Sound("Sombra", rig.Root.Position, 0.8)
 		task.delay(3, function()
 			rig.Model:Destroy()
 		end)
@@ -1823,7 +1971,7 @@ return EnemyService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="14">
+      <Item class="ModuleScript" referent="15">
         <Properties>
           <string name="Name">EnemyUtil</string>
           <string name="Source"><![CDATA[-- EnemyUtil: peças em comum entre inimigos e chefão.
@@ -1997,6 +2145,8 @@ function EnemyUtil.HurtPlayer(player: Player, amount: number)
 	local dealt = before - humanoid.Health
 	if dealt > 0 and root then
 		DamageNumber:FireClient(player, root.Position + Vector3.new(0, 3, 0), math.floor(dealt), HURT_COLOR)
+		VFX.Emit(root.Position, "Impacto", 12, HURT_COLOR)
+		VFX.Sound("Dano", root.Position, 0.9 + math.random() * 0.2)
 	end
 end
 
@@ -2039,6 +2189,8 @@ function EnemyUtil.FireProjectile(origin: Vector3, target: Vector3, speed: numbe
 	local direction = target - origin
 	direction = if direction.Magnitude > 0.1 then direction.Unit else Vector3.new(0, 0, -1)
 	local ball = VFX.Ball(origin, 1.4, color)
+	VFX.Trail(ball, "Raio", color, 40)
+	VFX.Sound("Disparo", origin, 1.3)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { VFX.Folder, folder }
@@ -2060,8 +2212,9 @@ function EnemyUtil.FireProjectile(origin: Vector3, target: Vector3, speed: numbe
 
 		if hit or traveled > 150 then
 			connection:Disconnect()
-			ball:Destroy()
+			VFX.Retire(ball)
 			VFX.Burst(nextPosition, color, 5, 0.3)
+			VFX.Emit(nextPosition, "Impacto", 8, color)
 			if victim then
 				EnemyUtil.HurtPlayer(victim, damage)
 			end
@@ -2076,7 +2229,7 @@ return EnemyUtil
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="15">
+      <Item class="ModuleScript" referent="16">
         <Properties>
           <string name="Name">MapService</string>
           <string name="Source"><![CDATA[-- MapService: monta as áreas do mapa por código (acampamento, arena do chefe e placas).
@@ -2213,7 +2366,7 @@ return MapService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="16">
+      <Item class="ModuleScript" referent="17">
         <Properties>
           <string name="Name">PowerService</string>
           <string name="Source"><![CDATA[-- PowerService: recebe os pedidos do cliente, VALIDA tudo no servidor
@@ -2318,6 +2471,7 @@ local function onCast(player: Player, key: unknown, target: unknown)
 		Humanoid = humanoid,
 		Ability = ability,
 		Color = power.Color,
+		Theme = power.Theme or "Impacto",
 		Target = target :: Vector3,
 	})
 	busy[player] = nil
@@ -2380,10 +2534,14 @@ local function onAwaken(player: Player)
 	player:SetAttribute("CD_" .. cfg.Key, now() + cfg.Cooldown)
 	player:SetAttribute("Awakened", true)
 	player:SetAttribute("Energy", Powers.MaxEnergy)
-	auraCleanup[player] = VFX.AttachAura(character, power.Color)
+	auraCleanup[player] = VFX.AttachAura(character, power.Color, power.Theme)
 	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if root then
 		VFX.Burst(root.Position, power.Color, 24, 0.7)
+		VFX.Emit(root.Position, power.Theme or "Estrela", 80, power.Color)
+		VFX.Emit(root.Position - Vector3.new(0, 2.5, 0), "Poeira", 25)
+		VFX.Sound("Despertar", root.Position)
+		VFX.Shake(root.Position, 0.8, 40)
 	end
 	Notify:FireClient(player, "DESPERTAR! Dano x" .. cfg.DamageMultiplier, power.Color)
 
@@ -2442,7 +2600,7 @@ return PowerService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="17">
+      <Item class="ModuleScript" referent="18">
         <Properties>
           <string name="Name">SpinService</string>
           <string name="Source"><![CDATA[-- SpinService: a roleta de poderes.
@@ -2644,15 +2802,219 @@ return SpinService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="18">
+      <Item class="ModuleScript" referent="19">
         <Properties>
           <string name="Name">VFX</string>
-          <string name="Source"><![CDATA[-- VFX: efeitos visuais simples feitos com peças Neon (não precisam de assets).
--- Depois você pode trocar por ParticleEmitters/MeshParts mais bonitos.
+          <string name="Source"><![CDATA[-- VFX: efeitos visuais e sonoros.
+-- * Formas Neon (esferas, anéis, feixes) feitas com peças, sem precisar de assets
+-- * Partículas por TEMA (Fogo, Raio, Gelo, Vento, Sombra, Estrela...) com texturas do próprio Roblox
+-- * Explosões reais (objeto Explosion: tem som e efeito embutidos, mas aqui NÃO causam dano)
+-- * Sons e tremor de câmera: o servidor avisa os clientes, que tocam (ver src/client/Effects.luau)
 local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
 
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Net = require(Shared:WaitForChild("Net"))
+
 local VFX = {}
+
+local EffectRemote = Net.Get("Effect")
+
+---------------------------------------------------------------------------
+-- Partículas
+
+local TEXTURE = {
+	Fire = "rbxasset://textures/particles/fire_main.dds",
+	Spark = "rbxasset://textures/particles/sparkles_main.dds",
+	Smoke = "rbxasset://textures/particles/smoke_main.dds",
+}
+
+type Preset = {
+	Texture: string,
+	Colors: { Color3 },
+	Size: { number }, -- tamanho no início e no fim
+	Speed: { number }, -- mínimo e máximo
+	Lifetime: { number },
+	Light: number, -- 0 = normal, 1 = brilha
+	Transparency: { number }?,
+	Gravity: number?, -- puxa para baixo (negativo) ou sobe (positivo)
+	Drag: number?,
+}
+
+-- Você pode criar temas novos aqui e usar o nome no campo Theme do poder.
+local PRESETS: { [string]: Preset } = {
+	Fogo = {
+		Texture = TEXTURE.Fire,
+		Colors = { Color3.fromRGB(255, 220, 90), Color3.fromRGB(255, 80, 20) },
+		Size = { 2.2, 0.2 },
+		Speed = { 10, 28 },
+		Lifetime = { 0.4, 0.8 },
+		Light = 1,
+		Gravity = 12,
+		Drag = 4,
+	},
+	Raio = {
+		Texture = TEXTURE.Spark,
+		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(80, 190, 255) },
+		Size = { 1.6, 0 },
+		Speed = { 25, 50 },
+		Lifetime = { 0.15, 0.4 },
+		Light = 1,
+		Drag = 6,
+	},
+	Gelo = {
+		Texture = TEXTURE.Spark,
+		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(150, 220, 255) },
+		Size = { 1.2, 0.1 },
+		Speed = { 8, 20 },
+		Lifetime = { 0.5, 1.1 },
+		Light = 0.6,
+		Gravity = -35,
+	},
+	Vento = {
+		Texture = TEXTURE.Smoke,
+		Colors = { Color3.fromRGB(220, 255, 235), Color3.fromRGB(120, 240, 170) },
+		Size = { 1.5, 4 },
+		Speed = { 25, 45 },
+		Lifetime = { 0.3, 0.6 },
+		Light = 0.3,
+		Transparency = { 0.5, 1 },
+		Drag = 5,
+	},
+	Sombra = {
+		Texture = TEXTURE.Smoke,
+		Colors = { Color3.fromRGB(120, 50, 200), Color3.fromRGB(15, 5, 25) },
+		Size = { 2, 5 },
+		Speed = { 5, 14 },
+		Lifetime = { 0.6, 1.2 },
+		Light = 0,
+		Transparency = { 0.2, 1 },
+		Gravity = 4,
+		Drag = 2,
+	},
+	Estrela = {
+		Texture = TEXTURE.Spark,
+		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 200, 80) },
+		Size = { 1.8, 0 },
+		Speed = { 15, 40 },
+		Lifetime = { 0.5, 1.1 },
+		Light = 1,
+		Drag = 3,
+	},
+	Impacto = {
+		Texture = TEXTURE.Spark,
+		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 255, 255) },
+		Size = { 1, 0 },
+		Speed = { 15, 30 },
+		Lifetime = { 0.15, 0.35 },
+		Light = 1,
+		Drag = 6,
+	},
+	Poeira = {
+		Texture = TEXTURE.Smoke,
+		Colors = { Color3.fromRGB(150, 140, 130), Color3.fromRGB(90, 85, 80) },
+		Size = { 3, 7 },
+		Speed = { 6, 14 },
+		Lifetime = { 0.8, 1.4 },
+		Light = 0,
+		Transparency = { 0.4, 1 },
+		Drag = 3,
+	},
+}
+
+local function configure(emitter: ParticleEmitter, presetName: string, color: Color3?)
+	local preset = PRESETS[presetName] or PRESETS.Impacto
+	emitter.Texture = preset.Texture
+	local first = color or preset.Colors[1]
+	local last = if color then color:Lerp(Color3.new(0, 0, 0), 0.3) else preset.Colors[2]
+	-- com cor personalizada, mantém o "brilho branco" do começo de algumas partículas
+	if color and preset.Colors[1] == Color3.fromRGB(255, 255, 255) then
+		first = Color3.new(1, 1, 1)
+		last = color
+	end
+	emitter.Color = ColorSequence.new(first, last)
+	emitter.Size = NumberSequence.new(preset.Size[1], preset.Size[2])
+	emitter.Speed = NumberRange.new(preset.Speed[1], preset.Speed[2])
+	emitter.Lifetime = NumberRange.new(preset.Lifetime[1], preset.Lifetime[2])
+	emitter.LightEmission = preset.Light
+	local t = preset.Transparency or { 0, 1 }
+	emitter.Transparency = NumberSequence.new(t[1], t[2])
+	emitter.Acceleration = Vector3.new(0, preset.Gravity or 0, 0)
+	emitter.Drag = preset.Drag or 0
+	emitter.Rotation = NumberRange.new(0, 360)
+	emitter.RotSpeed = NumberRange.new(-180, 180)
+	emitter.SpreadAngle = Vector2.new(180, 180)
+	emitter.Rate = 0
+end
+
+-- Explosão de partículas num ponto
+function VFX.Emit(position: Vector3, presetName: string, count: number, color: Color3?)
+	local holder = Instance.new("Part")
+	holder.Anchored = true
+	holder.CanCollide = false
+	holder.CanQuery = false
+	holder.CanTouch = false
+	holder.Transparency = 1
+	holder.Size = Vector3.one * 0.2
+	holder.CFrame = CFrame.new(position)
+	holder.Parent = workspace:FindFirstChild("Efeitos") or workspace
+	local emitter = Instance.new("ParticleEmitter")
+	configure(emitter, presetName, color)
+	emitter.Parent = holder
+	emitter:Emit(count)
+	Debris:AddItem(holder, 2.5)
+end
+
+-- Rastro contínuo preso a uma peça (ex.: projétil). Some junto com a peça.
+function VFX.Trail(part: BasePart, presetName: string, color: Color3?, rate: number?)
+	local emitter = Instance.new("ParticleEmitter")
+	configure(emitter, presetName, color)
+	emitter.Speed = NumberRange.new(1, 4)
+	emitter.Rate = rate or 60
+	emitter.LockedToPart = false
+	emitter.Parent = part
+	return emitter
+end
+
+-- Some com a peça, mas deixa as partículas já lançadas terminarem
+function VFX.Retire(part: BasePart)
+	part.Transparency = 1
+	for _, child in part:GetDescendants() do
+		if child:IsA("ParticleEmitter") then
+			child.Enabled = false
+		elseif child:IsA("Light") then
+			child:Destroy()
+		end
+	end
+	Debris:AddItem(part, 1.5)
+end
+
+-- Explosão "de verdade" do Roblox: luz, fumaça e SOM embutidos. Não causa dano.
+function VFX.Explosion(position: Vector3, radius: number)
+	local explosion = Instance.new("Explosion")
+	explosion.Position = position
+	explosion.BlastRadius = radius
+	explosion.BlastPressure = 0 -- não empurra nada
+	explosion.DestroyJointRadiusPercent = 0 -- não mata ninguém (o dano é do nosso sistema)
+	explosion.ExplosionType = Enum.ExplosionType.NoCraters
+	explosion.Parent = workspace
+end
+
+---------------------------------------------------------------------------
+-- Sons e tremor (tocados pelos clientes)
+
+-- Toca um som de src/shared/Sounds.luau nesta posição para todos por perto
+function VFX.Sound(name: string, position: Vector3, pitch: number?)
+	EffectRemote:FireAllClients("Sound", name, position, pitch)
+end
+
+-- Treme a câmera de quem estiver até "radius" studs (força 0.3 = leve, 1.5 = forte)
+function VFX.Shake(position: Vector3, intensity: number, radius: number)
+	EffectRemote:FireAllClients("Shake", position, intensity, radius)
+end
+
+---------------------------------------------------------------------------
+-- Formas
 
 local folder = workspace:FindFirstChild("Efeitos")
 if not folder then
@@ -2804,7 +3166,7 @@ function VFX.AttachSphere(root: BasePart, color: Color3, diameter: number): Part
 end
 
 -- Aura do Despertar: brilho + partículas. Retorna uma função que remove tudo.
-function VFX.AttachAura(character: Model, color: Color3): () -> ()
+function VFX.AttachAura(character: Model, color: Color3, theme: string?): () -> ()
 	local root = character:FindFirstChild("HumanoidRootPart")
 	local highlight = Instance.new("Highlight")
 	highlight.FillColor = color
@@ -2815,18 +3177,12 @@ function VFX.AttachAura(character: Model, color: Color3): () -> ()
 	local emitter: ParticleEmitter? = nil
 	if root then
 		local e = Instance.new("ParticleEmitter")
-		e.Color = ColorSequence.new(color)
-		e.LightEmission = 1
-		e.Rate = 40
-		e.Lifetime = NumberRange.new(0.5, 0.9)
+		configure(e, theme or "Estrela", color)
+		e.Rate = 45
 		e.Speed = NumberRange.new(4, 8)
 		e.SpreadAngle = Vector2.new(25, 25)
 		e.EmissionDirection = Enum.NormalId.Top
-		e.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1.2),
-			NumberSequenceKeypoint.new(1, 0),
-		})
-		e.Transparency = NumberSequence.new(0.2, 1)
+		e.Acceleration = Vector3.new(0, 6, 0)
 		e.Parent = root
 		emitter = e
 	end
@@ -2845,15 +3201,15 @@ return VFX
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="19">
+  <Item class="StarterPlayer" referent="20">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="20">
+    <Item class="StarterPlayerScripts" referent="21">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="LocalScript" referent="21">
+      <Item class="LocalScript" referent="22">
         <Properties>
           <string name="Name">Client</string>
           <string name="Source"><![CDATA[-- Cliente: lê o teclado/toque, mira com o mouse e envia os pedidos ao servidor.
@@ -2865,6 +3221,7 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Powers = require(Shared:WaitForChild("Powers"))
 local Net = require(Shared:WaitForChild("Net"))
 local Hud = require(script:WaitForChild("Hud"))
+require(script:WaitForChild("Effects")) -- sons e tremor de câmera
 local PowerMenu = require(script:WaitForChild("PowerMenu"))
 
 local player = Players.LocalPlayer
@@ -2956,7 +3313,185 @@ task.spawn(function()
 end)
 ]]></string>
         </Properties>
-        <Item class="ModuleScript" referent="22">
+        <Item class="ModuleScript" referent="23">
+          <Properties>
+            <string name="Name">Effects</string>
+            <string name="Source"><![CDATA[-- Effects (cliente): toca os sons e treme a câmera quando o servidor manda.
+-- Ao entrar, testa os candidatos de cada som (src/shared/Sounds.luau) e usa o
+-- primeiro que carregar. Se nenhum carregar, aquele som simplesmente não toca.
+local Players = game:GetService("Players")
+local ContentProvider = game:GetService("ContentProvider")
+local SoundService = game:GetService("SoundService")
+local RunService = game:GetService("RunService")
+local Debris = game:GetService("Debris")
+
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Sounds = require(Shared:WaitForChild("Sounds"))
+local Net = require(Shared:WaitForChild("Net"))
+
+local player = Players.LocalPlayer
+
+local Effects = {}
+
+-- Qual ID cada som vai usar. Começa com o primeiro candidato e é corrigido após o teste.
+local chosen: { [string]: string } = {}
+for name, def in Sounds.List do
+	chosen[name] = def.Ids[1]
+end
+
+task.spawn(function()
+	local probes: { Sound } = {}
+	local status: { [string]: boolean } = {}
+	for _, def in Sounds.List do
+		for _, id in def.Ids do
+			if status[id] == nil then
+				status[id] = false
+				local probe = Instance.new("Sound")
+				probe.SoundId = id
+				table.insert(probes, probe)
+			end
+		end
+	end
+	pcall(function()
+		ContentProvider:PreloadAsync(probes, function(contentId, fetchStatus)
+			if fetchStatus == Enum.AssetFetchStatus.Success then
+				status[contentId] = true
+			end
+		end)
+	end)
+	local missing = {}
+	for name, def in Sounds.List do
+		local found = nil
+		for _, id in def.Ids do
+			if status[id] then
+				found = id
+				break
+			end
+		end
+		if found then
+			chosen[name] = found
+		else
+			table.insert(missing, name)
+		end
+	end
+	for _, probe in probes do
+		probe:Destroy()
+	end
+	if #missing > 0 then
+		table.sort(missing)
+		warn("[Sons] nenhum candidato carregou para: " .. table.concat(missing, ", ") .. " (troque os IDs em Shared/Sounds)")
+	end
+end)
+
+local function makeSound(name: string, pitch: number?): Sound?
+	local def = Sounds.List[name]
+	local id = chosen[name]
+	if not def or not id then
+		return nil
+	end
+	local sound = Instance.new("Sound")
+	sound.SoundId = id
+	sound.Volume = def.Volume or 0.5
+	-- pequena variação de tom para sons repetidos não cansarem
+	sound.PlaybackSpeed = (pitch or 1) * (def.Pitch or 1) * (0.94 + math.random() * 0.12)
+	return sound
+end
+
+-- Som 3D numa posição do mundo
+function Effects.PlayAt(name: string, position: Vector3, pitch: number?)
+	local camera = workspace.CurrentCamera
+	if camera and (camera.CFrame.Position - position).Magnitude > Sounds.MaxDistance then
+		return
+	end
+	local sound = makeSound(name, pitch)
+	if not sound then
+		return
+	end
+	local attachment = Instance.new("Attachment")
+	attachment.WorldPosition = position
+	attachment.Parent = workspace.Terrain
+	sound.RollOffMaxDistance = Sounds.MaxDistance
+	sound.RollOffMinDistance = 12
+	sound.Parent = attachment
+	sound:Play()
+	Debris:AddItem(attachment, 6)
+end
+
+-- Som de interface (sem posição, mesmo volume em qualquer lugar)
+function Effects.Play(name: string, pitch: number?)
+	local sound = makeSound(name, pitch)
+	if not sound then
+		return
+	end
+	sound.Parent = SoundService
+	sound:Play()
+	Debris:AddItem(sound, 6)
+end
+
+---------------------------------------------------------------------------
+-- Tremor de câmera
+
+local trauma = 0 -- 0 a 1; o tremor é trauma², então impactos fracos quase não tremem
+local shaking = false
+
+function Effects.Shake(intensity: number)
+	trauma = math.min(1, trauma + intensity * 0.5)
+end
+
+RunService.RenderStepped:Connect(function(dt)
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not humanoid then
+		return
+	end
+	if trauma > 0 then
+		trauma = math.max(0, trauma - dt * 1.6)
+		local power = trauma * trauma * 1.2
+		local t = os.clock() * 25
+		humanoid.CameraOffset = Vector3.new(
+			math.noise(t, 0) * power,
+			math.noise(0, t) * power,
+			math.noise(t, t) * power * 0.5
+		)
+		shaking = true
+	elseif shaking then
+		humanoid.CameraOffset = Vector3.zero
+		shaking = false
+	end
+end)
+
+---------------------------------------------------------------------------
+-- Pedidos do servidor
+
+Net.Get("Effect").OnClientEvent:Connect(function(kind, a, b, c)
+	if kind == "Sound" then
+		Effects.PlayAt(a, b, c)
+	elseif kind == "Shake" then
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if root then
+			local distance = (root.Position - a).Magnitude
+			if distance < c then
+				Effects.Shake(b * (1 - distance / c))
+			end
+		end
+	end
+end)
+
+-- Som de subir de nível
+local lastLevel = player:GetAttribute("Level")
+player:GetAttributeChangedSignal("Level"):Connect(function()
+	local level = player:GetAttribute("Level")
+	if lastLevel and level and level > lastLevel then
+		Effects.Play("Vitoria")
+	end
+	lastLevel = level
+end)
+
+return Effects
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="24">
           <Properties>
             <string name="Name">Hud</string>
             <string name="Source"><![CDATA[-- Hud: interface principal criada por código (barra de energia, nível, habilidades,
@@ -3378,7 +3913,7 @@ return Hud
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="23">
+        <Item class="ModuleScript" referent="25">
           <Properties>
             <string name="Name">PowerMenu</string>
             <string name="Source"><![CDATA[-- PowerMenu: tela de PODERES com a roleta (girar) e a coleção (equipar).
@@ -3392,6 +3927,15 @@ local Powers = require(Shared:WaitForChild("Powers"))
 local Net = require(Shared:WaitForChild("Net"))
 local UI = require(script.Parent:WaitForChild("UI"))
 local Hud = require(script.Parent:WaitForChild("Hud"))
+local Effects = require(script.Parent:WaitForChild("Effects"))
+
+-- Som do resultado de cada raridade
+local RESULT_SOUND = {
+	["Comum"] = "Acerto",
+	["Raro"] = "Choque",
+	["Épico"] = "Escudo",
+	["Lendário"] = "Vitoria",
+}
 
 local make, corner, stroke = UI.make, UI.corner, UI.stroke
 local FONT = UI.FONT
@@ -3716,6 +4260,9 @@ for i, id in Powers.Order do
 	}, { corner(10) })
 
 	button.Activated:Connect(function()
+		if button.Active then
+			Effects.Play("Clique")
+		end
 		SelectPower:FireServer(id)
 	end)
 	cards[id] = { Frame = frame, Button = button, Lock = lock }
@@ -3798,6 +4345,7 @@ local function playRoulette(resultId: string, isNew: boolean, autoEquipped: bool
 		local delay = 0.03 + 0.17 * t * t -- começa rápido, termina devagar
 		elapsed += delay
 		showPower(if i == steps then resultId else Powers.Order[math.random(1, #Powers.Order)])
+		Effects.Play("Tique", 0.8 + t * 0.6) -- fica mais agudo perto do fim
 		task.wait(delay)
 	end
 	if elapsed < ROULETTE_TIME then
@@ -3809,6 +4357,23 @@ local function playRoulette(resultId: string, isNew: boolean, autoEquipped: bool
 	TweenService:Create(rouletteScale, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Scale = 1 }):Play()
 
 	local rarity = rarityOf(resultId)
+	local rarityName = Powers.List[resultId].Rarity
+	Effects.Play(RESULT_SOUND[rarityName] or "Acerto")
+	if rarityName == "Épico" or rarityName == "Lendário" then
+		-- brilho na roleta e na tela
+		local flash = make("Frame", {
+			Size = UDim2.fromScale(1, 1),
+			BackgroundColor3 = rarity.Color,
+			BackgroundTransparency = 0.2,
+			ZIndex = 20,
+			Parent = rouletteBox,
+		}, { corner(10) })
+		TweenService:Create(flash, TweenInfo.new(0.8), { BackgroundTransparency = 1 }):Play()
+		task.delay(0.9, function()
+			flash:Destroy()
+		end)
+		Effects.Shake(if rarityName == "Lendário" then 1.2 else 0.5)
+	end
 	if isNew then
 		rouletteInfo.Text = if autoEquipped then "NOVO! (equipado)" else "NOVO! Equipe na coleção →"
 		rouletteInfo.TextColor3 = Color3.fromRGB(120, 255, 140)
@@ -3846,6 +4411,7 @@ spinButton.Activated:Connect(function()
 		Hud.Notify("Sem giros! Suba de nível, derrote o chefe ou espere o giro grátis.", Color3.fromRGB(200, 200, 200))
 		return
 	end
+	Effects.Play("Clique")
 	spinning = true
 	waitingServer = true
 	requestNumber += 1
@@ -3904,7 +4470,7 @@ return PowerMenu
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="24">
+        <Item class="ModuleScript" referent="26">
           <Properties>
             <string name="Name">UI</string>
             <string name="Source"><![CDATA[-- UI: pequenos ajudantes para criar interface por código.
@@ -3945,12 +4511,12 @@ return UI
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="25">
+  <Item class="Workspace" referent="27">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="NeedsPivotMigration">false</bool>
     </Properties>
-    <Item class="Part" referent="26">
+    <Item class="Part" referent="28">
       <Properties>
         <string name="Name">Baseplate</string>
         <bool name="Anchored">true</bool>
@@ -3971,7 +4537,7 @@ return UI
         <token name="TopSurface">0</token>
       </Properties>
     </Item>
-    <Item class="SpawnLocation" referent="27">
+    <Item class="SpawnLocation" referent="29">
       <Properties>
         <string name="Name">SpawnLocation</string>
         <bool name="Anchored">true</bool>

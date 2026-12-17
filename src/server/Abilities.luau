@@ -13,10 +13,37 @@ export type Context = {
 	Humanoid: Humanoid,
 	Ability: { [string]: any },
 	Color: Color3,
+	Theme: string, -- tema de partículas do poder (Fogo, Raio, Gelo...)
 	Target: Vector3,
 }
 
 local Abilities = {}
+
+-- Som principal de cada tema (nomes de src/shared/Sounds.luau)
+local THEME_SOUND = {
+	Fogo = "Fogo",
+	Raio = "Choque",
+	Gelo = "Gelo",
+	Vento = "Disparo",
+	Sombra = "Sombra",
+	Estrela = "Choque",
+}
+
+local function themeSound(ctx: Context): string
+	return THEME_SOUND[ctx.Theme] or "Disparo"
+end
+
+-- Impacto com partículas, som e (se Explode = true) explosão + tremor
+local function impact(ctx: Context, position: Vector3, radius: number)
+	VFX.Emit(position, ctx.Theme, math.clamp(math.floor(radius * 4), 12, 80), ctx.Color)
+	if ctx.Ability.Explode then
+		VFX.Explosion(position, radius)
+		VFX.Shake(position, 0.4 + radius / 30, radius * 4)
+	else
+		VFX.Sound(themeSound(ctx), position)
+		VFX.Shake(position, 0.15 + radius / 60, radius * 3)
+	end
+end
 
 local function rayParams(ctx: Context): RaycastParams
 	local params = RaycastParams.new()
@@ -69,6 +96,8 @@ function Abilities.Projectile(ctx: Context)
 	direction = if direction.Magnitude > 0.1 then direction.Unit else ctx.Root.CFrame.LookVector
 
 	local ball = VFX.Ball(origin, a.Size or 2, ctx.Color)
+	VFX.Trail(ball, ctx.Theme, ctx.Color)
+	VFX.Sound(if ctx.Theme == "Fogo" then "Fogo" else "Disparo", origin)
 	local params = rayParams(ctx)
 	local position = origin
 	local traveled = 0
@@ -83,9 +112,10 @@ function Abilities.Projectile(ctx: Context)
 		local touched = Combat.GetTargets(ctx.Player, nextPosition, a.HitRadius or 3)
 		if #touched > 0 or wallHit or traveled >= a.Range then
 			connection:Disconnect()
-			ball:Destroy()
+			VFX.Retire(ball)
 			local radius = math.max(a.ExplosionRadius or 0, a.HitRadius or 3)
 			VFX.Burst(nextPosition, ctx.Color, radius * 2)
+			impact(ctx, nextPosition, radius)
 			hitAll(ctx, Combat.GetTargets(ctx.Player, nextPosition, radius), a.Damage)
 			return
 		end
@@ -108,6 +138,8 @@ function Abilities.AreaBurst(ctx: Context)
 	end
 	VFX.Burst(center, ctx.Color, a.Radius * 2, 0.5)
 	VFX.Ring(ground, ctx.Color, a.Radius * 2.2, 0.6, true)
+	VFX.Emit(ground, "Poeira", math.floor(a.Radius * 1.5))
+	impact(ctx, center, a.Radius)
 	hitAll(ctx, Combat.GetTargets(ctx.Player, center, a.Radius), a.Damage)
 	return true
 end
@@ -120,6 +152,8 @@ function Abilities.Strike(ctx: Context)
 	VFX.Lightning(point + Vector3.new(0, 60, 0), point, ctx.Color, 0.8)
 	VFX.Pillar(point, ctx.Color, a.Radius, 60, 0.35)
 	VFX.Burst(point, Color3.new(1, 1, 1), a.Radius * 2, 0.3)
+	VFX.Emit(point, "Poeira", 15)
+	impact(ctx, point, a.Radius)
 	hitAll(ctx, Combat.GetTargets(ctx.Player, point, a.Radius), a.Damage)
 	return true
 end
@@ -143,6 +177,11 @@ function Abilities.Dash(ctx: Context)
 	end
 
 	VFX.Beam(start, finish, ctx.Color, 3, 0.4)
+	VFX.Sound("Avanco", start)
+	VFX.Emit(start - Vector3.new(0, 2.5, 0), "Poeira", 10)
+	for i = 1, 4 do
+		VFX.Emit(start:Lerp(finish, i / 4), ctx.Theme, 10, ctx.Color)
+	end
 	ctx.Character:PivotTo(CFrame.lookAt(finish, finish + direction))
 	VFX.Burst(finish, ctx.Color, 8)
 	hitAll(ctx, hit, a.Damage)
@@ -159,8 +198,11 @@ function Abilities.Blink(ctx: Context)
 
 	VFX.Lightning(start, finish, ctx.Color, 0.6)
 	VFX.Burst(start, ctx.Color, 6, 0.3)
+	VFX.Emit(start, ctx.Theme, 20, ctx.Color)
+	VFX.Sound(themeSound(ctx), start)
 	ctx.Character:PivotTo(CFrame.lookAt(finish, finish + flatDirection(ctx)))
 	VFX.Burst(finish, ctx.Color, a.Radius * 2, 0.4)
+	impact(ctx, finish, a.Radius)
 	hitAll(ctx, Combat.GetTargets(ctx.Player, finish, a.Radius), a.Damage)
 	return true
 end
@@ -192,6 +234,8 @@ function Abilities.Chain(ctx: Context)
 		local root = Combat.GetRoot(best) :: BasePart
 		table.insert(hit, best)
 		VFX.Lightning(from, root.Position, ctx.Color, 0.5)
+		VFX.Emit(root.Position, ctx.Theme, 15, ctx.Color)
+		VFX.Sound(themeSound(ctx), root.Position, 0.9 + #hit * 0.1) -- cada pulo fica mais agudo
 		Combat.Damage(ctx.Player, best, a.Damage, ctx.Color)
 		from = root.Position
 		searchFrom = root.Position
@@ -224,8 +268,13 @@ function Abilities.ShadowStep(ctx: Context)
 	-- distância "atrás" cresce com o tamanho do alvo (chefes são grandes)
 	local behind = targetRoot.CFrame * CFrame.new(0, 0, targetRoot.Size.Z / 2 + 3)
 	VFX.Burst(ctx.Root.Position, ctx.Color, 7, 0.35)
+	VFX.Emit(ctx.Root.Position, ctx.Theme, 25, ctx.Color)
+	VFX.Sound(themeSound(ctx), ctx.Root.Position)
 	ctx.Character:PivotTo(CFrame.lookAt(behind.Position, targetRoot.Position))
 	VFX.Burst(behind.Position, ctx.Color, 9, 0.4)
+	VFX.Emit(behind.Position, ctx.Theme, 30, ctx.Color)
+	VFX.Sound("Golpe", behind.Position)
+	VFX.Shake(behind.Position, 0.4, 25)
 	Combat.Damage(ctx.Player, best, a.Damage, ctx.Color)
 	return true
 end
@@ -235,6 +284,9 @@ function Abilities.Shield(ctx: Context)
 	local humanoid = ctx.Humanoid
 	humanoid:SetAttribute("DamageReduction", a.Reduction)
 	local sphere = VFX.AttachSphere(ctx.Root, ctx.Color, 9)
+	VFX.Trail(sphere, ctx.Theme, ctx.Color, 25)
+	VFX.Emit(ctx.Root.Position, ctx.Theme, 30, ctx.Color)
+	VFX.Sound("Escudo", ctx.Root.Position)
 	task.delay(a.Duration, function()
 		sphere:Destroy()
 		if humanoid.Parent then
