@@ -1,0 +1,2013 @@
+<roblox version="4">
+  <Item class="Lighting" referent="0">
+    <Properties>
+      <string name="Name">Lighting</string>
+      <Color3 name="Ambient">
+        <R>0.27</R>
+        <G>0.27</G>
+        <B>0.35</B>
+      </Color3>
+      <float name="Brightness">2</float>
+      <float name="ClockTime">16.5</float>
+      <Color3 name="OutdoorAmbient">
+        <R>0.5</R>
+        <G>0.5</G>
+        <B>0.6</B>
+      </Color3>
+    </Properties>
+  </Item>
+  <Item class="ReplicatedStorage" referent="1">
+    <Properties>
+      <string name="Name">ReplicatedStorage</string>
+    </Properties>
+    <Item class="Folder" referent="2">
+      <Properties>
+        <string name="Name">Shared</string>
+      </Properties>
+      <Item class="ModuleScript" referent="3">
+        <Properties>
+          <string name="Name">Net</string>
+          <string name="Source"><![CDATA[-- Net: cria (no servidor) e busca (no cliente) os RemoteEvents do jogo.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local REMOTES = {
+	"Cast", -- cliente -> servidor: (tecla, posicaoAlvo)
+	"SelectPower", -- cliente -> servidor: (idDoPoder)
+	"Awaken", -- cliente -> servidor: ativar o Despertar
+	"Notify", -- servidor -> cliente: (texto, cor?)
+	"DamageNumber", -- servidor -> cliente: (posicao, dano, cor)
+}
+
+local folder: Folder
+if RunService:IsServer() then
+	folder = ReplicatedStorage:FindFirstChild("Remotes") :: Folder
+	if not folder then
+		folder = Instance.new("Folder")
+		folder.Name = "Remotes"
+		folder.Parent = ReplicatedStorage
+	end
+	for _, name in REMOTES do
+		if not folder:FindFirstChild(name) then
+			local remote = Instance.new("RemoteEvent")
+			remote.Name = name
+			remote.Parent = folder
+		end
+	end
+else
+	folder = ReplicatedStorage:WaitForChild("Remotes") :: Folder
+end
+
+local Net = {}
+
+function Net.Get(name: string): RemoteEvent
+	return folder:WaitForChild(name) :: RemoteEvent
+end
+
+return Net
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="4">
+        <Properties>
+          <string name="Name">Powers</string>
+          <string name="Source"><![CDATA[-- Powers: TODA a configuração de poderes fica aqui.
+-- Para criar um poder novo, copie um bloco de Powers.List e mude os valores.
+-- O campo "Kind" diz qual comportamento usar (ver src/server/Abilities.luau):
+--   Projectile  -> dispara uma esfera na direção do mouse
+--   AreaBurst   -> explosão em volta do jogador (ou no alvo, se AtTarget = true)
+--   Strike      -> aviso no chão + ataque do céu no ponto do mouse
+--   Dash        -> avança rápido causando dano no caminho
+--   Blink       -> teletransporta até o mouse
+--   Chain       -> raio que pula de inimigo em inimigo
+--   ShadowStep  -> aparece atrás do inimigo mais próximo do mouse
+--   Shield      -> reduz o dano recebido por alguns segundos
+
+local Powers = {}
+
+Powers.MaxEnergy = 100
+Powers.EnergyRegen = 10 -- por segundo
+Powers.PvP = true -- false = poderes só acertam bonecos/NPCs
+
+Powers.Keys = { "Z", "X", "C" }
+
+Powers.Awakening = {
+	Key = "F",
+	MinLevel = 5,
+	Duration = 15,
+	Cooldown = 60,
+	DamageMultiplier = 1.5,
+	RegenMultiplier = 2,
+}
+
+Powers.Order = { "Chama", "Raio", "Gelo", "Sombra" }
+
+Powers.List = {
+	Chama = {
+		Name = "Chama Infernal",
+		Description = "Fogo explosivo. Muito dano em área.",
+		Color = Color3.fromRGB(255, 110, 30),
+		Abilities = {
+			Z = {
+				Name = "Bola de Fogo",
+				Kind = "Projectile",
+				Cooldown = 1.5,
+				Energy = 12,
+				Damage = 18,
+				Range = 120,
+				Speed = 110,
+				Size = 2.5,
+				HitRadius = 3,
+				ExplosionRadius = 8,
+			},
+			X = {
+				Name = "Explosão Solar",
+				Kind = "AreaBurst",
+				Cooldown = 6,
+				Energy = 30,
+				Damage = 35,
+				Radius = 16,
+			},
+			C = {
+				Name = "Impulso Flamejante",
+				Kind = "Dash",
+				Cooldown = 5,
+				Energy = 20,
+				Damage = 20,
+				Distance = 40,
+				HitRadius = 5,
+			},
+		},
+	},
+
+	Raio = {
+		Name = "Tempestade Viva",
+		Description = "Velocidade e ataques à distância.",
+		Color = Color3.fromRGB(90, 200, 255),
+		Abilities = {
+			Z = {
+				Name = "Raio Celeste",
+				Kind = "Strike",
+				Cooldown = 2,
+				Energy = 15,
+				Damage = 26,
+				Range = 90,
+				Radius = 7,
+				Delay = 0.35,
+			},
+			X = {
+				Name = "Corrente Voltaica",
+				Kind = "Chain",
+				Cooldown = 7,
+				Energy = 30,
+				Damage = 22,
+				Range = 45,
+				Jumps = 4,
+				JumpRange = 25,
+			},
+			C = {
+				Name = "Passo Relâmpago",
+				Kind = "Blink",
+				Cooldown = 4,
+				Energy = 15,
+				Damage = 12,
+				Range = 55,
+				Radius = 8,
+			},
+		},
+	},
+
+	Gelo = {
+		Name = "Gelo Eterno",
+		Description = "Controle: deixa inimigos lentos e congelados.",
+		Color = Color3.fromRGB(170, 235, 255),
+		Abilities = {
+			Z = {
+				Name = "Lança de Gelo",
+				Kind = "Projectile",
+				Cooldown = 1.5,
+				Energy = 12,
+				Damage = 14,
+				Range = 130,
+				Speed = 140,
+				Size = 1.6,
+				HitRadius = 2.5,
+				ExplosionRadius = 4,
+				Slow = 0.5, -- velocidade vira 50%
+				SlowDuration = 3,
+			},
+			X = {
+				Name = "Prisão Glacial",
+				Kind = "AreaBurst",
+				Cooldown = 8,
+				Energy = 35,
+				Damage = 20,
+				Radius = 18,
+				Slow = 0, -- 0 = congelado
+				SlowDuration = 2.5,
+			},
+			C = {
+				Name = "Muralha Cristalina",
+				Kind = "Shield",
+				Cooldown = 12,
+				Energy = 25,
+				Reduction = 0.6, -- recebe 60% menos dano
+				Duration = 5,
+			},
+		},
+	},
+
+	Sombra = {
+		Name = "Sombra Faminta",
+		Description = "Assassino: teleporta e rouba vida.",
+		Color = Color3.fromRGB(150, 60, 255),
+		Abilities = {
+			Z = {
+				Name = "Orbe Sombrio",
+				Kind = "Projectile",
+				Cooldown = 1.8,
+				Energy = 12,
+				Damage = 20,
+				Range = 100,
+				Speed = 90,
+				Size = 3,
+				HitRadius = 3.5,
+				ExplosionRadius = 6,
+			},
+			X = {
+				Name = "Passo Sombrio",
+				Kind = "ShadowStep",
+				Cooldown = 6,
+				Energy = 25,
+				Damage = 32,
+				Range = 60,
+			},
+			C = {
+				Name = "Dreno Vital",
+				Kind = "AreaBurst",
+				Cooldown = 9,
+				Energy = 30,
+				Damage = 24,
+				Radius = 14,
+				Lifesteal = 0.6, -- cura 60% do dano causado
+			},
+		},
+	},
+}
+
+-- XP necessário para passar do nível "level" para o próximo
+function Powers.XpForLevel(level: number): number
+	return 100 + (level - 1) * 60
+end
+
+-- Bônus de dano por nível (+5% por nível)
+function Powers.LevelMultiplier(level: number): number
+	return 1 + (level - 1) * 0.05
+end
+
+return Powers
+]]></string>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="ServerScriptService" referent="5">
+    <Properties>
+      <string name="Name">ServerScriptService</string>
+    </Properties>
+    <Item class="Script" referent="6">
+      <Properties>
+        <string name="Name">Server</string>
+        <token name="RunContext">0</token>
+        <string name="Source"><![CDATA[-- Ponto de entrada do servidor: inicia todos os serviços.
+local DataService = require(script.DataService)
+local PowerService = require(script.PowerService)
+local DummyService = require(script.DummyService)
+
+DataService.Start()
+PowerService.Start()
+DummyService.Start()
+
+print("[PoderesAnime] servidor iniciado")
+]]></string>
+      </Properties>
+      <Item class="ModuleScript" referent="7">
+        <Properties>
+          <string name="Name">Abilities</string>
+          <string name="Source"><![CDATA[-- Abilities: um comportamento por "Kind" (definido em src/shared/Powers.luau).
+-- Cada função recebe um contexto (ctx) e retorna false se a habilidade falhou
+-- (assim a energia e o cooldown são devolvidos ao jogador).
+local RunService = game:GetService("RunService")
+
+local Combat = require(script.Parent.Combat)
+local VFX = require(script.Parent.VFX)
+
+export type Context = {
+	Player: Player,
+	Character: Model,
+	Root: BasePart,
+	Humanoid: Humanoid,
+	Ability: { [string]: any },
+	Color: Color3,
+	Target: Vector3,
+}
+
+local Abilities = {}
+
+local function rayParams(ctx: Context): RaycastParams
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { ctx.Character, VFX.Folder }
+	return params
+end
+
+-- Direção horizontal do jogador até o alvo
+local function flatDirection(ctx: Context): Vector3
+	local delta = ctx.Target - ctx.Root.Position
+	delta = Vector3.new(delta.X, 0, delta.Z)
+	if delta.Magnitude < 0.1 then
+		local look = ctx.Root.CFrame.LookVector
+		return Vector3.new(look.X, 0, look.Z).Unit
+	end
+	return delta.Unit
+end
+
+-- Acha o chão abaixo de um ponto (para teleportes não ficarem no ar/dentro do chão)
+local function groundBelow(ctx: Context, position: Vector3): Vector3
+	local hit = workspace:Raycast(position + Vector3.new(0, 10, 0), Vector3.new(0, -60, 0), rayParams(ctx))
+	if hit then
+		return hit.Position + Vector3.new(0, 3, 0)
+	end
+	return position
+end
+
+local function hitAll(ctx: Context, targets: { Humanoid }, damage: number): number
+	local a = ctx.Ability
+	local total = 0
+	for _, humanoid in targets do
+		total += Combat.Damage(ctx.Player, humanoid, damage, ctx.Color)
+		if a.Slow ~= nil then
+			Combat.Slow(humanoid, a.Slow, a.SlowDuration or 2)
+		end
+	end
+	if a.Lifesteal and total > 0 then
+		Combat.Heal(ctx.Humanoid, total * a.Lifesteal)
+	end
+	return total
+end
+
+---------------------------------------------------------------------------
+
+function Abilities.Projectile(ctx: Context)
+	local a = ctx.Ability
+	local origin = ctx.Root.Position + Vector3.new(0, 1.5, 0) + ctx.Root.CFrame.LookVector * 2
+	local direction = ctx.Target - origin
+	direction = if direction.Magnitude > 0.1 then direction.Unit else ctx.Root.CFrame.LookVector
+
+	local ball = VFX.Ball(origin, a.Size or 2, ctx.Color)
+	local params = rayParams(ctx)
+	local position = origin
+	local traveled = 0
+
+	local connection: RBXScriptConnection
+	connection = RunService.Heartbeat:Connect(function(dt)
+		local step = a.Speed * dt
+		local wallHit = workspace:Raycast(position, direction * step, params)
+		local nextPosition = if wallHit then wallHit.Position else position + direction * step
+		traveled += step
+
+		local touched = Combat.GetTargets(ctx.Player, nextPosition, a.HitRadius or 3)
+		if #touched > 0 or wallHit or traveled >= a.Range then
+			connection:Disconnect()
+			ball:Destroy()
+			local radius = math.max(a.ExplosionRadius or 0, a.HitRadius or 3)
+			VFX.Burst(nextPosition, ctx.Color, radius * 2)
+			hitAll(ctx, Combat.GetTargets(ctx.Player, nextPosition, radius), a.Damage)
+			return
+		end
+
+		position = nextPosition
+		ball.CFrame = CFrame.new(position)
+	end)
+	return true
+end
+
+function Abilities.AreaBurst(ctx: Context)
+	local a = ctx.Ability
+	local center = if a.AtTarget then ctx.Target else ctx.Root.Position
+	VFX.Burst(center, ctx.Color, a.Radius * 2, 0.5)
+	VFX.Ring(center - Vector3.new(0, 2.5, 0), ctx.Color, a.Radius * 2.2, 0.6, true)
+	hitAll(ctx, Combat.GetTargets(ctx.Player, center, a.Radius), a.Damage)
+	return true
+end
+
+function Abilities.Strike(ctx: Context)
+	local a = ctx.Ability
+	local point = groundBelow(ctx, ctx.Target) - Vector3.new(0, 2.8, 0)
+	VFX.Ring(point, ctx.Color, a.Radius * 2, a.Delay)
+	task.wait(a.Delay)
+	VFX.Lightning(point + Vector3.new(0, 60, 0), point, ctx.Color, 0.8)
+	VFX.Pillar(point, ctx.Color, a.Radius, 60, 0.35)
+	VFX.Burst(point, Color3.new(1, 1, 1), a.Radius * 2, 0.3)
+	hitAll(ctx, Combat.GetTargets(ctx.Player, point, a.Radius), a.Damage)
+	return true
+end
+
+function Abilities.Dash(ctx: Context)
+	local a = ctx.Ability
+	local direction = flatDirection(ctx)
+	local start = ctx.Root.Position
+	local wallHit = workspace:Raycast(start, direction * a.Distance, rayParams(ctx))
+	local distance = if wallHit then math.max(0, (wallHit.Position - start).Magnitude - 2) else a.Distance
+	local finish = start + direction * distance
+
+	-- Dano ao longo do caminho
+	local hit: { Humanoid } = {}
+	local samples = math.max(1, math.ceil(distance / (a.HitRadius or 4)))
+	for i = 0, samples do
+		local point = start:Lerp(finish, i / samples)
+		for _, humanoid in Combat.GetTargets(ctx.Player, point, a.HitRadius or 4, hit) do
+			table.insert(hit, humanoid)
+		end
+	end
+
+	VFX.Beam(start, finish, ctx.Color, 3, 0.4)
+	ctx.Character:PivotTo(CFrame.lookAt(finish, finish + direction))
+	VFX.Burst(finish, ctx.Color, 8)
+	hitAll(ctx, hit, a.Damage)
+	return true
+end
+
+function Abilities.Blink(ctx: Context)
+	local a = ctx.Ability
+	local start = ctx.Root.Position
+	local toTarget = ctx.Target - start
+	local wallHit = workspace:Raycast(start, toTarget, rayParams(ctx))
+	local finish = if wallHit then wallHit.Position - toTarget.Unit * 3 else ctx.Target
+	finish = groundBelow(ctx, finish)
+
+	VFX.Lightning(start, finish, ctx.Color, 0.6)
+	VFX.Burst(start, ctx.Color, 6, 0.3)
+	ctx.Character:PivotTo(CFrame.lookAt(finish, finish + flatDirection(ctx)))
+	VFX.Burst(finish, ctx.Color, a.Radius * 2, 0.4)
+	hitAll(ctx, Combat.GetTargets(ctx.Player, finish, a.Radius), a.Damage)
+	return true
+end
+
+function Abilities.Chain(ctx: Context)
+	local a = ctx.Ability
+	local hit: { Humanoid } = {}
+	local from = ctx.Root.Position
+	local searchFrom = ctx.Root.Position
+	local searchRadius = a.Range
+
+	for _ = 1, a.Jumps do
+		-- Inimigo mais próximo ainda não atingido
+		local best: Humanoid? = nil
+		local bestDistance = math.huge
+		for _, humanoid in Combat.GetTargets(ctx.Player, searchFrom, searchRadius, hit) do
+			local root = Combat.GetRoot(humanoid)
+			if root then
+				local d = (root.Position - searchFrom).Magnitude
+				if d < bestDistance then
+					best, bestDistance = humanoid, d
+				end
+			end
+		end
+		if not best then
+			break
+		end
+
+		local root = Combat.GetRoot(best) :: BasePart
+		table.insert(hit, best)
+		VFX.Lightning(from, root.Position, ctx.Color, 0.5)
+		Combat.Damage(ctx.Player, best, a.Damage, ctx.Color)
+		from = root.Position
+		searchFrom = root.Position
+		searchRadius = a.JumpRange
+		task.wait(0.12)
+	end
+
+	return #hit > 0 -- se não achou ninguém, devolve energia e cooldown
+end
+
+function Abilities.ShadowStep(ctx: Context)
+	local a = ctx.Ability
+	-- Inimigo mais perto do ponto do mouse, dentro do alcance
+	local best: Humanoid? = nil
+	local bestDistance = math.huge
+	for _, humanoid in Combat.GetTargets(ctx.Player, ctx.Root.Position, a.Range) do
+		local root = Combat.GetRoot(humanoid)
+		if root then
+			local d = (root.Position - ctx.Target).Magnitude
+			if d < bestDistance then
+				best, bestDistance = humanoid, d
+			end
+		end
+	end
+	if not best then
+		return false
+	end
+
+	local targetRoot = Combat.GetRoot(best) :: BasePart
+	local behind = targetRoot.CFrame * CFrame.new(0, 0, 3.5)
+	VFX.Burst(ctx.Root.Position, ctx.Color, 7, 0.35)
+	ctx.Character:PivotTo(CFrame.lookAt(behind.Position, targetRoot.Position))
+	VFX.Burst(behind.Position, ctx.Color, 9, 0.4)
+	Combat.Damage(ctx.Player, best, a.Damage, ctx.Color)
+	return true
+end
+
+function Abilities.Shield(ctx: Context)
+	local a = ctx.Ability
+	local humanoid = ctx.Humanoid
+	humanoid:SetAttribute("DamageReduction", a.Reduction)
+	local sphere = VFX.AttachSphere(ctx.Root, ctx.Color, 9)
+	task.delay(a.Duration, function()
+		sphere:Destroy()
+		if humanoid.Parent then
+			humanoid:SetAttribute("DamageReduction", nil)
+		end
+	end)
+	return true
+end
+
+return Abilities
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="8">
+        <Properties>
+          <string name="Name">Combat</string>
+          <string name="Source"><![CDATA[-- Combat: encontrar alvos, aplicar dano, lentidão/congelamento e dar XP.
+local Players = game:GetService("Players")
+
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Powers = require(Shared:WaitForChild("Powers"))
+local Net = require(Shared:WaitForChild("Net"))
+
+local DataService = require(script.Parent.DataService)
+local VFX = require(script.Parent.VFX)
+
+local Combat = {}
+
+local XP_PER_DAMAGE = 0.5
+local XP_PER_KILL = 30
+
+local DamageNumber = Net.Get("DamageNumber")
+
+-- Pode "attacker" machucar este modelo?
+function Combat.CanDamage(attacker: Player, model: Model): boolean
+	if model == attacker.Character then
+		return false
+	end
+	local targetPlayer = Players:GetPlayerFromCharacter(model)
+	if targetPlayer and not Powers.PvP then
+		return false
+	end
+	return true
+end
+
+-- Retorna os Humanoids vivos dentro de uma esfera
+function Combat.GetTargets(attacker: Player, position: Vector3, radius: number, exclude: { Instance }?): { Humanoid }
+	local params = OverlapParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local ignore = { VFX.Folder }
+	if attacker.Character then
+		table.insert(ignore, attacker.Character)
+	end
+	params.FilterDescendantsInstances = ignore
+
+	local seen: { [Humanoid]: boolean } = {}
+	local list: { Humanoid } = {}
+	if exclude then
+		for _, inst in exclude do
+			if inst:IsA("Humanoid") then
+				seen[inst] = true
+			end
+		end
+	end
+
+	for _, part in workspace:GetPartBoundsInRadius(position, radius, params) do
+		local model = part:FindFirstAncestorOfClass("Model")
+		local humanoid = model and model:FindFirstChildOfClass("Humanoid")
+		if humanoid and not seen[humanoid] and humanoid.Health > 0 and Combat.CanDamage(attacker, model :: Model) then
+			seen[humanoid] = true
+			table.insert(list, humanoid)
+		end
+	end
+	return list
+end
+
+function Combat.GetRoot(humanoid: Humanoid): BasePart?
+	local model = humanoid.Parent
+	if not model then
+		return nil
+	end
+	return (model:FindFirstChild("HumanoidRootPart") or (model :: Model).PrimaryPart) :: BasePart?
+end
+
+-- Aplica dano já com bônus de nível, Despertar e escudo do alvo. Retorna o dano causado.
+function Combat.Damage(attacker: Player, humanoid: Humanoid, baseDamage: number, color: Color3?): number
+	if humanoid.Health <= 0 then
+		return 0
+	end
+
+	local level = attacker:GetAttribute("Level") or 1
+	local multiplier = Powers.LevelMultiplier(level)
+	if attacker:GetAttribute("Awakened") then
+		multiplier *= Powers.Awakening.DamageMultiplier
+	end
+	local reduction = humanoid:GetAttribute("DamageReduction") or 0
+	local amount = math.max(1, math.floor(baseDamage * multiplier * (1 - reduction) + 0.5))
+
+	local before = humanoid.Health
+	humanoid:TakeDamage(amount) -- respeita ForceField de spawn
+	local dealt = before - humanoid.Health
+	if dealt <= 0 then
+		return 0
+	end
+
+	local root = Combat.GetRoot(humanoid)
+	if root then
+		DamageNumber:FireClient(attacker, root.Position + Vector3.new(0, 3, 0), math.floor(dealt), color or Color3.new(1, 1, 1))
+	end
+
+	DataService.AddXP(attacker, dealt * XP_PER_DAMAGE)
+	if humanoid.Health <= 0 then
+		DataService.AddXP(attacker, XP_PER_KILL)
+		local name = humanoid.Parent and humanoid.Parent.Name or "?"
+		Net.Get("Notify"):FireClient(attacker, ("Você derrotou %s! +%d XP"):format(name, XP_PER_KILL))
+	end
+	return dealt
+end
+
+-- Lentidão: factor 0.5 = metade da velocidade, 0 = congelado.
+local slowTokens: { [Humanoid]: {} } = setmetatable({}, { __mode = "k" }) :: any
+
+function Combat.Slow(humanoid: Humanoid, factor: number, duration: number)
+	local base = humanoid:GetAttribute("BaseWalkSpeed")
+	if not base then
+		base = humanoid.WalkSpeed
+		humanoid:SetAttribute("BaseWalkSpeed", base)
+	end
+	local baseJump = humanoid:GetAttribute("BaseJumpHeight")
+	if not baseJump then
+		baseJump = humanoid.JumpHeight
+		humanoid:SetAttribute("BaseJumpHeight", baseJump)
+	end
+	local token = {}
+	slowTokens[humanoid] = token
+	humanoid.WalkSpeed = base * factor
+	humanoid.JumpHeight = if factor == 0 then 0 else baseJump
+	if factor == 0 then
+		humanoid:SetAttribute("Frozen", true)
+		local root = Combat.GetRoot(humanoid)
+		if root then
+			VFX.IceBlock(root.Position, duration)
+		end
+	end
+
+	task.delay(duration, function()
+		if slowTokens[humanoid] == token and humanoid.Parent then
+			humanoid.WalkSpeed = base
+			humanoid.JumpHeight = baseJump
+			humanoid:SetAttribute("Frozen", nil)
+			slowTokens[humanoid] = nil
+		end
+	end)
+end
+
+function Combat.Heal(humanoid: Humanoid, amount: number)
+	if humanoid.Health > 0 then
+		humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + amount)
+	end
+end
+
+return Combat
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="9">
+        <Properties>
+          <string name="Name">DataService</string>
+          <string name="Source"><![CDATA[-- DataService: salva/carrega Nível, XP e Poder escolhido com DataStore.
+-- Os valores ficam como Attributes no Player (o cliente lê para mostrar no HUD).
+-- No Studio, ative "Enable Studio Access to API Services" (Game Settings > Security)
+-- para o salvamento funcionar enquanto testa.
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Powers = require(Shared:WaitForChild("Powers"))
+local Net = require(Shared:WaitForChild("Net"))
+
+local DataService = {}
+
+local STORE_NAME = "PoderesAnime_v1"
+local store: DataStore? = nil
+do
+	local ok, result = pcall(function()
+		return DataStoreService:GetDataStore(STORE_NAME)
+	end)
+	if ok then
+		store = result
+	else
+		warn("[DataService] DataStore indisponível (dados não serão salvos):", result)
+	end
+end
+
+local loaded: { [Player]: boolean } = {}
+
+local function key(player: Player): string
+	return "player_" .. player.UserId
+end
+
+local function withRetries<T>(fn: () -> T): (boolean, T?)
+	for attempt = 1, 3 do
+		local ok, result = pcall(fn)
+		if ok then
+			return true, result
+		end
+		warn(("[DataService] tentativa %d falhou: %s"):format(attempt, tostring(result)))
+		task.wait(attempt)
+	end
+	return false, nil
+end
+
+function DataService.Load(player: Player)
+	local data = nil
+	if store then
+		local ok, result = withRetries(function()
+			return store:GetAsync(key(player))
+		end)
+		if ok then
+			data = result
+		end
+	end
+	data = if typeof(data) == "table" then data else {}
+
+	local power = data.Power
+	if typeof(power) ~= "string" or not Powers.List[power] then
+		power = ""
+	end
+
+	player:SetAttribute("Level", tonumber(data.Level) or 1)
+	player:SetAttribute("XP", tonumber(data.XP) or 0)
+	player:SetAttribute("Power", power)
+	player:SetAttribute("Energy", Powers.MaxEnergy)
+	loaded[player] = true
+end
+
+function DataService.Save(player: Player)
+	if not store or not loaded[player] then
+		return
+	end
+	local data = {
+		Level = player:GetAttribute("Level"),
+		XP = player:GetAttribute("XP"),
+		Power = player:GetAttribute("Power"),
+	}
+	withRetries(function()
+		store:SetAsync(key(player), data)
+	end)
+end
+
+function DataService.AddXP(player: Player, amount: number)
+	if not loaded[player] or amount <= 0 then
+		return
+	end
+	local level = player:GetAttribute("Level") or 1
+	local xp = (player:GetAttribute("XP") or 0) + amount
+	local leveledUp = false
+	while xp >= Powers.XpForLevel(level) do
+		xp -= Powers.XpForLevel(level)
+		level += 1
+		leveledUp = true
+	end
+	player:SetAttribute("XP", math.floor(xp))
+	player:SetAttribute("Level", level)
+
+	if leveledUp then
+		player:SetAttribute("Energy", Powers.MaxEnergy)
+		Net.Get("Notify"):FireClient(player, ("NÍVEL %d! Seu dano aumentou."):format(level), Color3.fromRGB(255, 220, 80))
+		if level == Powers.Awakening.MinLevel then
+			Net.Get("Notify"):FireClient(player, "Você desbloqueou o DESPERTAR! Aperte F.", Color3.fromRGB(255, 120, 255))
+		end
+	end
+end
+
+function DataService.Start()
+	Players.PlayerAdded:Connect(DataService.Load)
+	for _, player in Players:GetPlayers() do
+		task.spawn(DataService.Load, player)
+	end
+
+	Players.PlayerRemoving:Connect(function(player)
+		DataService.Save(player)
+		loaded[player] = nil
+	end)
+
+	-- Salvamento automático a cada 2 minutos
+	task.spawn(function()
+		while true do
+			task.wait(120)
+			for _, player in Players:GetPlayers() do
+				task.spawn(DataService.Save, player)
+			end
+		end
+	end)
+
+	game:BindToClose(function()
+		for _, player in Players:GetPlayers() do
+			task.spawn(DataService.Save, player)
+		end
+		task.wait(3) -- dá tempo dos SetAsync terminarem
+	end)
+end
+
+return DataService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="10">
+        <Properties>
+          <string name="Name">DummyService</string>
+          <string name="Source"><![CDATA[-- DummyService: cria bonecos de treino que renascem depois de derrotados.
+-- Dica: depois você pode trocar por NPCs inimigos que andam e atacam.
+local DummyService = {}
+
+local DUMMY_HEALTH = 200
+local RESPAWN_TIME = 4
+
+local folder = Instance.new("Folder")
+folder.Name = "Bonecos"
+folder.Parent = workspace
+
+local function part(name: string, size: Vector3, color: Color3): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.Color = color
+	p.Material = Enum.Material.SmoothPlastic
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	return p
+end
+
+local function weld(a: BasePart, b: BasePart)
+	local w = Instance.new("WeldConstraint")
+	w.Part0 = a
+	w.Part1 = b
+	w.Parent = a
+end
+
+local function build(cframe: CFrame, name: string): Model
+	local model = Instance.new("Model")
+	model.Name = name
+
+	local root = part("HumanoidRootPart", Vector3.new(2, 2, 1), Color3.fromRGB(200, 160, 110))
+	root.Anchored = true
+	root.CFrame = cframe
+	root.Parent = model
+
+	local head = part("Head", Vector3.new(1.4, 1.4, 1.4), Color3.fromRGB(230, 200, 150))
+	head.Shape = Enum.PartType.Ball
+	head.CFrame = cframe * CFrame.new(0, 1.7, 0)
+	head.Parent = model
+	weld(root, head)
+
+	local pole = part("Poste", Vector3.new(0.6, 3, 0.6), Color3.fromRGB(110, 80, 50))
+	pole.Material = Enum.Material.Wood
+	pole.CFrame = cframe * CFrame.new(0, -2.5, 0)
+	pole.Parent = model
+	weld(root, pole)
+
+	local humanoid = Instance.new("Humanoid")
+	humanoid.RequiresNeck = false
+	humanoid.MaxHealth = DUMMY_HEALTH
+	humanoid.Health = DUMMY_HEALTH
+	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOn
+	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.Subject
+	humanoid.Parent = model
+
+	model.PrimaryPart = root
+	model.Parent = folder
+	return model
+end
+
+local function spawnDummy(cframe: CFrame, name: string)
+	local model = build(cframe, name)
+	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
+	humanoid.Died:Connect(function()
+		task.wait(RESPAWN_TIME)
+		model:Destroy()
+		spawnDummy(cframe, name)
+	end)
+end
+
+function DummyService.Start()
+	-- Um semicírculo de bonecos na frente do spawn
+	local center = Vector3.new(0, 4, -10)
+	local count = 7
+	for i = 1, count do
+		local angle = math.rad(-70 + (140 / (count - 1)) * (i - 1))
+		local position = center + Vector3.new(math.sin(angle) * 30, 0, -math.cos(angle) * 30)
+		spawnDummy(CFrame.lookAt(position, Vector3.new(center.X, position.Y, 30)), "Boneco de Treino")
+	end
+end
+
+return DummyService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="11">
+        <Properties>
+          <string name="Name">PowerService</string>
+          <string name="Source"><![CDATA[-- PowerService: recebe os pedidos do cliente, VALIDA tudo no servidor
+-- (poder, cooldown, energia, alcance) e só então executa a habilidade.
+local Players = game:GetService("Players")
+
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Powers = require(Shared:WaitForChild("Powers"))
+local Net = require(Shared:WaitForChild("Net"))
+
+local Abilities = require(script.Parent.Abilities)
+local VFX = require(script.Parent.VFX)
+
+local PowerService = {}
+
+local Notify = Net.Get("Notify")
+local busy: { [Player]: boolean } = {}
+local lastSelect: { [Player]: number } = {}
+local auraCleanup: { [Player]: () -> () } = {}
+
+local function now(): number
+	return workspace:GetServerTimeNow()
+end
+
+local function getAlive(player: Player): (Model?, BasePart?, Humanoid?)
+	local character = player.Character
+	if not character then
+		return nil, nil, nil
+	end
+	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not root or not humanoid or humanoid.Health <= 0 then
+		return nil, nil, nil
+	end
+	return character, root, humanoid
+end
+
+local function resetCooldowns(player: Player)
+	for _, key in Powers.Keys do
+		player:SetAttribute("CD_" .. key, 0)
+	end
+end
+
+local function endAwakening(player: Player)
+	player:SetAttribute("Awakened", nil)
+	local cleanup = auraCleanup[player]
+	auraCleanup[player] = nil
+	if cleanup then
+		cleanup()
+	end
+end
+
+local function onCast(player: Player, key: unknown, target: unknown)
+	if typeof(key) ~= "string" or typeof(target) ~= "Vector3" then
+		return
+	end
+	if target ~= target then -- NaN
+		return
+	end
+	local power = Powers.List[player:GetAttribute("Power") or ""]
+	local ability = power and power.Abilities[key]
+	if not ability or busy[player] then
+		return
+	end
+
+	local character, root, humanoid = getAlive(player)
+	if not character or not root or not humanoid or humanoid:GetAttribute("Frozen") then
+		return
+	end
+
+	-- Cooldown e energia (pequena tolerância para o ping)
+	local cdAttr = "CD_" .. key
+	if now() < (player:GetAttribute(cdAttr) or 0) - 0.15 then
+		return
+	end
+	local energy = player:GetAttribute("Energy") or 0
+	if energy < ability.Energy then
+		return
+	end
+
+	-- Limita o alvo ao alcance da habilidade
+	local range = ability.Range or 120
+	local offset = target - root.Position
+	if offset.Magnitude > range then
+		target = root.Position + offset.Unit * range
+	end
+
+	local Handler = Abilities[ability.Kind]
+	if not Handler then
+		warn("Kind desconhecido:", ability.Kind)
+		return
+	end
+
+	player:SetAttribute("Energy", energy - ability.Energy)
+	player:SetAttribute(cdAttr, now() + ability.Cooldown)
+
+	busy[player] = true
+	local ok, result = pcall(Handler, {
+		Player = player,
+		Character = character,
+		Root = root,
+		Humanoid = humanoid,
+		Ability = ability,
+		Color = power.Color,
+		Target = target :: Vector3,
+	})
+	busy[player] = nil
+
+	if not ok then
+		warn(("[PowerService] erro em %s: %s"):format(ability.Name, tostring(result)))
+	end
+	if not ok or result == false then
+		-- Falhou (ex.: nenhum alvo no alcance): devolve energia e cooldown
+		player:SetAttribute("Energy", math.min(Powers.MaxEnergy, (player:GetAttribute("Energy") or 0) + ability.Energy))
+		player:SetAttribute(cdAttr, 0)
+		if ok then
+			Notify:FireClient(player, "Nenhum alvo no alcance.", Color3.fromRGB(200, 200, 200))
+		end
+	end
+end
+
+local function onSelectPower(player: Player, powerId: unknown)
+	if typeof(powerId) ~= "string" or not Powers.List[powerId] then
+		return
+	end
+	if lastSelect[player] and os.clock() - lastSelect[player] < 2 then
+		return
+	end
+	lastSelect[player] = os.clock()
+	endAwakening(player)
+	player:SetAttribute("Power", powerId)
+	resetCooldowns(player)
+	Notify:FireClient(player, "Poder escolhido: " .. Powers.List[powerId].Name, Powers.List[powerId].Color)
+end
+
+local function onAwaken(player: Player)
+	local cfg = Powers.Awakening
+	local power = Powers.List[player:GetAttribute("Power") or ""]
+	local character = getAlive(player)
+	if not power or not character or player:GetAttribute("Awakened") then
+		return
+	end
+	if (player:GetAttribute("Level") or 1) < cfg.MinLevel then
+		Notify:FireClient(player, ("O Despertar libera no nível %d."):format(cfg.MinLevel), Color3.fromRGB(200, 200, 200))
+		return
+	end
+	if now() < (player:GetAttribute("CD_" .. cfg.Key) or 0) then
+		return
+	end
+
+	player:SetAttribute("CD_" .. cfg.Key, now() + cfg.Cooldown)
+	player:SetAttribute("Awakened", true)
+	player:SetAttribute("Energy", Powers.MaxEnergy)
+	auraCleanup[player] = VFX.AttachAura(character, power.Color)
+	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if root then
+		VFX.Burst(root.Position, power.Color, 24, 0.7)
+	end
+	Notify:FireClient(player, "DESPERTAR! Dano x" .. cfg.DamageMultiplier, power.Color)
+
+	local cleanupAtStart = auraCleanup[player]
+	task.delay(cfg.Duration, function()
+		-- só encerra se ainda for o mesmo Despertar
+		if auraCleanup[player] == cleanupAtStart then
+			endAwakening(player)
+		end
+	end)
+end
+
+function PowerService.Start()
+	Net.Get("Cast").OnServerEvent:Connect(onCast)
+	Net.Get("SelectPower").OnServerEvent:Connect(onSelectPower)
+	Net.Get("Awaken").OnServerEvent:Connect(onAwaken)
+
+	local function setupPlayer(player: Player)
+		resetCooldowns(player)
+		player.CharacterAdded:Connect(function()
+			endAwakening(player) -- morreu: perde o Despertar
+			player:SetAttribute("Energy", Powers.MaxEnergy)
+		end)
+	end
+	Players.PlayerAdded:Connect(setupPlayer)
+	for _, player in Players:GetPlayers() do
+		setupPlayer(player)
+	end
+
+	Players.PlayerRemoving:Connect(function(player)
+		busy[player] = nil
+		lastSelect[player] = nil
+		auraCleanup[player] = nil
+	end)
+
+	-- Regeneração de energia
+	task.spawn(function()
+		local TICK = 0.2
+		while true do
+			task.wait(TICK)
+			for _, player in Players:GetPlayers() do
+				local energy = player:GetAttribute("Energy")
+				if energy and energy < Powers.MaxEnergy then
+					local regen = Powers.EnergyRegen * TICK
+					if player:GetAttribute("Awakened") then
+						regen *= Powers.Awakening.RegenMultiplier
+					end
+					player:SetAttribute("Energy", math.min(Powers.MaxEnergy, energy + regen))
+				end
+			end
+		end
+	end)
+end
+
+return PowerService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="12">
+        <Properties>
+          <string name="Name">VFX</string>
+          <string name="Source"><![CDATA[-- VFX: efeitos visuais simples feitos com peças Neon (não precisam de assets).
+-- Depois você pode trocar por ParticleEmitters/MeshParts mais bonitos.
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
+
+local VFX = {}
+
+local folder = workspace:FindFirstChild("Efeitos")
+if not folder then
+	folder = Instance.new("Folder")
+	folder.Name = "Efeitos"
+	folder.Parent = workspace
+end
+VFX.Folder = folder
+
+local function newPart(shape: Enum.PartType?): Part
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Material = Enum.Material.Neon
+	p.Shape = shape or Enum.PartType.Block
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	return p
+end
+
+local function fadeAndGrow(part: BasePart, goalSize: Vector3, duration: number)
+	TweenService:Create(
+		part,
+		TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Size = goalSize, Transparency = 1 }
+	):Play()
+	Debris:AddItem(part, duration + 0.1)
+end
+
+-- Esfera que o código move manualmente (projéteis)
+function VFX.Ball(position: Vector3, size: number, color: Color3): Part
+	local p = newPart(Enum.PartType.Ball)
+	p.Size = Vector3.one * size
+	p.Color = color
+	p.CFrame = CFrame.new(position)
+	p.Parent = folder
+
+	local light = Instance.new("PointLight")
+	light.Color = color
+	light.Range = size * 4
+	light.Brightness = 3
+	light.Parent = p
+	return p
+end
+
+-- Explosão esférica que cresce e some
+function VFX.Burst(position: Vector3, color: Color3, diameter: number, duration: number?)
+	local d = duration or 0.45
+	local p = newPart(Enum.PartType.Ball)
+	p.Size = Vector3.one * (diameter * 0.25)
+	p.Color = color
+	p.Transparency = 0.15
+	p.CFrame = CFrame.new(position)
+	p.Parent = folder
+	fadeAndGrow(p, Vector3.one * diameter, d)
+end
+
+-- Anel achatado no chão (aviso de ataque ou onda de choque)
+function VFX.Ring(position: Vector3, color: Color3, diameter: number, duration: number, grow: boolean?)
+	local p = newPart(Enum.PartType.Cylinder)
+	p.Color = color
+	p.Transparency = 0.4
+	p.CFrame = CFrame.new(position) * CFrame.Angles(0, 0, math.rad(90))
+	if grow then
+		p.Size = Vector3.new(0.3, diameter * 0.2, diameter * 0.2)
+		p.Parent = folder
+		fadeAndGrow(p, Vector3.new(0.3, diameter, diameter), duration)
+	else
+		p.Size = Vector3.new(0.3, diameter, diameter)
+		p.Parent = folder
+		Debris:AddItem(p, duration)
+	end
+end
+
+-- Coluna vertical (raio caindo do céu)
+function VFX.Pillar(position: Vector3, color: Color3, diameter: number, height: number, duration: number)
+	local p = newPart(Enum.PartType.Cylinder)
+	p.Color = color
+	p.Size = Vector3.new(height, diameter, diameter)
+	p.CFrame = CFrame.new(position + Vector3.new(0, height / 2, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	p.Parent = folder
+	fadeAndGrow(p, Vector3.new(height, diameter * 0.1, diameter * 0.1), duration)
+end
+
+-- Feixe reto entre dois pontos
+function VFX.Beam(from: Vector3, to: Vector3, color: Color3, width: number, duration: number)
+	local length = (to - from).Magnitude
+	if length < 0.05 then
+		return
+	end
+	local p = newPart()
+	p.Color = color
+	p.Size = Vector3.new(width, width, length)
+	p.CFrame = CFrame.lookAt((from + to) / 2, to)
+	p.Parent = folder
+	fadeAndGrow(p, Vector3.new(0.05, 0.05, length), duration)
+end
+
+-- Raio em zigue-zague entre dois pontos
+function VFX.Lightning(from: Vector3, to: Vector3, color: Color3, width: number?)
+	local w = width or 0.5
+	local segments = math.max(3, math.floor((to - from).Magnitude / 6))
+	local last = from
+	for i = 1, segments do
+		local alpha = i / segments
+		local point = from:Lerp(to, alpha)
+		if i < segments then
+			point += Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 4
+		end
+		VFX.Beam(last, point, color, w, 0.3)
+		last = point
+	end
+end
+
+-- Bloco de gelo em volta de um alvo congelado
+function VFX.IceBlock(position: Vector3, duration: number)
+	local p = newPart()
+	p.Material = Enum.Material.Ice
+	p.Color = Color3.fromRGB(180, 230, 255)
+	p.Transparency = 0.35
+	p.Size = Vector3.new(5, 7, 5)
+	p.CFrame = CFrame.new(position)
+	p.Parent = folder
+	task.delay(duration, function()
+		if p.Parent then
+			fadeAndGrow(p, p.Size * 1.2, 0.3)
+		end
+	end)
+end
+
+-- Esfera presa ao personagem (escudo). Retorna a peça para quem chamou remover.
+function VFX.AttachSphere(root: BasePart, color: Color3, diameter: number): Part
+	local p = newPart(Enum.PartType.Ball)
+	p.Anchored = false
+	p.Massless = true
+	p.Material = Enum.Material.ForceField
+	p.Color = color
+	p.Size = Vector3.one * diameter
+	p.CFrame = root.CFrame
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = root
+	weld.Part1 = p
+	weld.Parent = p
+	p.Parent = root.Parent
+	return p
+end
+
+-- Aura do Despertar: brilho + partículas. Retorna uma função que remove tudo.
+function VFX.AttachAura(character: Model, color: Color3): () -> ()
+	local root = character:FindFirstChild("HumanoidRootPart")
+	local highlight = Instance.new("Highlight")
+	highlight.FillColor = color
+	highlight.OutlineColor = Color3.new(1, 1, 1)
+	highlight.FillTransparency = 0.6
+	highlight.Parent = character
+
+	local emitter: ParticleEmitter? = nil
+	if root then
+		local e = Instance.new("ParticleEmitter")
+		e.Color = ColorSequence.new(color)
+		e.LightEmission = 1
+		e.Rate = 40
+		e.Lifetime = NumberRange.new(0.5, 0.9)
+		e.Speed = NumberRange.new(4, 8)
+		e.SpreadAngle = Vector2.new(25, 25)
+		e.EmissionDirection = Enum.NormalId.Top
+		e.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1.2),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		e.Transparency = NumberSequence.new(0.2, 1)
+		e.Parent = root
+		emitter = e
+	end
+
+	return function()
+		highlight:Destroy()
+		if emitter then
+			emitter:Destroy()
+		end
+	end
+end
+
+return VFX
+]]></string>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="StarterPlayer" referent="13">
+    <Properties>
+      <string name="Name">StarterPlayer</string>
+    </Properties>
+    <Item class="StarterPlayerScripts" referent="14">
+      <Properties>
+        <string name="Name">StarterPlayerScripts</string>
+      </Properties>
+      <Item class="LocalScript" referent="15">
+        <Properties>
+          <string name="Name">Client</string>
+          <string name="Source"><![CDATA[-- Cliente: lê o teclado/toque, mira com o mouse e envia os pedidos ao servidor.
+-- O servidor valida tudo; aqui é só entrada e interface.
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Powers = require(Shared:WaitForChild("Powers"))
+local Net = require(Shared:WaitForChild("Net"))
+local Hud = require(script:WaitForChild("Hud"))
+
+local player = Players.LocalPlayer
+
+local Cast = Net.Get("Cast")
+local SelectPower = Net.Get("SelectPower")
+local Awaken = Net.Get("Awaken")
+
+-- Ponto do mundo para onde o jogador está mirando
+local function getAimPosition(): Vector3
+	local camera = workspace.CurrentCamera
+	local screenPoint: Vector2
+	if UserInputService.TouchEnabled and not UserInputService.MouseEnabled then
+		-- Celular: mira no centro da tela
+		screenPoint = camera.ViewportSize / 2
+	else
+		screenPoint = UserInputService:GetMouseLocation()
+	end
+	local ray = camera:ViewportPointToRay(screenPoint.X, screenPoint.Y)
+
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local ignore: { Instance } = {}
+	if player.Character then
+		table.insert(ignore, player.Character)
+	end
+	local effects = workspace:FindFirstChild("Efeitos")
+	if effects then
+		table.insert(ignore, effects)
+	end
+	params.FilterDescendantsInstances = ignore
+
+	local hit = workspace:Raycast(ray.Origin, ray.Direction * 500, params)
+	return if hit then hit.Position else ray.Origin + ray.Direction * 500
+end
+
+local function useKey(key: string)
+	if Hud.IsPickerVisible() then
+		return
+	end
+	if key == Powers.Awakening.Key then
+		Awaken:FireServer()
+		return
+	end
+	if (player:GetAttribute("Power") or "") == "" then
+		Hud.SetPickerVisible(true)
+		return
+	end
+	Cast:FireServer(key, getAimPosition())
+end
+
+local keyMap: { [Enum.KeyCode]: string } = {}
+for _, key in Powers.Keys do
+	keyMap[(Enum.KeyCode :: any)[key]] = key
+end
+keyMap[(Enum.KeyCode :: any)[Powers.Awakening.Key]] = Powers.Awakening.Key
+
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if gameProcessed then
+		return -- digitando no chat, etc.
+	end
+	if input.KeyCode == Enum.KeyCode.P then
+		Hud.SetPickerVisible(not Hud.IsPickerVisible())
+		return
+	end
+	local key = keyMap[input.KeyCode]
+	if key then
+		useKey(key)
+	end
+end)
+
+Hud.OnSlotClicked(useKey)
+Hud.OnChangePowerClicked(function()
+	Hud.SetPickerVisible(not Hud.IsPickerVisible())
+end)
+Hud.OnPowerPicked(function(id)
+	SelectPower:FireServer(id)
+	Hud.SetPickerVisible(false)
+end)
+
+Net.Get("Notify").OnClientEvent:Connect(function(text, color)
+	Hud.Notify(text, color)
+end)
+Net.Get("DamageNumber").OnClientEvent:Connect(function(position, amount, color)
+	Hud.DamageNumber(position, amount, color)
+end)
+
+-- Primeira vez no jogo: abre a escolha de poder quando os dados carregarem
+task.spawn(function()
+	while player:GetAttribute("Power") == nil do
+		player:GetAttributeChangedSignal("Power"):Wait()
+	end
+	if player:GetAttribute("Power") == "" then
+		Hud.SetPickerVisible(true)
+	end
+end)
+]]></string>
+        </Properties>
+        <Item class="ModuleScript" referent="16">
+          <Properties>
+            <string name="Name">Hud</string>
+            <string name="Source"><![CDATA[-- Hud: toda a interface criada por código (barra de energia, nível, habilidades,
+-- tela de escolha de poder, avisos e números de dano).
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local Debris = game:GetService("Debris")
+
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Powers = require(Shared:WaitForChild("Powers"))
+
+local player = Players.LocalPlayer
+
+local Hud = {}
+
+local FONT = Enum.Font.GothamBold
+local DARK = Color3.fromRGB(20, 20, 30)
+
+local function make(className: string, props: { [string]: any }, children: { Instance }?): any
+	local inst = Instance.new(className)
+	for k, v in props do
+		if k ~= "Parent" then
+			(inst :: any)[k] = v
+		end
+	end
+	for _, child in children or {} do
+		child.Parent = inst
+	end
+	if props.Parent then
+		inst.Parent = props.Parent
+	end
+	return inst
+end
+
+local function corner(radius: number?): UICorner
+	return make("UICorner", { CornerRadius = UDim.new(0, radius or 8) })
+end
+
+local function stroke(color: Color3?, thickness: number?): UIStroke
+	return make("UIStroke", { Color = color or Color3.new(1, 1, 1), Thickness = thickness or 1.5, Transparency = 0.6 })
+end
+
+local function serverNow(): number
+	return workspace:GetServerTimeNow()
+end
+
+---------------------------------------------------------------------------
+-- Construção
+
+local gui = make("ScreenGui", {
+	Name = "PoderesHUD",
+	ResetOnSpawn = false,
+	IgnoreGuiInset = false,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	Parent = player:WaitForChild("PlayerGui"),
+})
+
+-- Painel de status (canto superior esquerdo)
+local status = make("Frame", {
+	Name = "Status",
+	Position = UDim2.fromOffset(16, 16),
+	Size = UDim2.fromOffset(280, 92),
+	BackgroundColor3 = DARK,
+	BackgroundTransparency = 0.25,
+	Parent = gui,
+}, { corner(10), stroke() })
+
+local powerLabel = make("TextLabel", {
+	Position = UDim2.fromOffset(12, 6),
+	Size = UDim2.new(1, -24, 0, 22),
+	BackgroundTransparency = 1,
+	Font = FONT,
+	TextSize = 18,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextColor3 = Color3.new(1, 1, 1),
+	Text = "Sem poder",
+	Parent = status,
+})
+
+local levelLabel = make("TextLabel", {
+	Position = UDim2.fromOffset(12, 28),
+	Size = UDim2.new(1, -24, 0, 16),
+	BackgroundTransparency = 1,
+	Font = Enum.Font.Gotham,
+	TextSize = 14,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextColor3 = Color3.fromRGB(200, 200, 220),
+	Text = "Nível 1",
+	Parent = status,
+})
+
+local function bar(y: number, color: Color3): (Frame, TextLabel)
+	local back = make("Frame", {
+		Position = UDim2.fromOffset(12, y),
+		Size = UDim2.new(1, -24, 0, 14),
+		BackgroundColor3 = Color3.fromRGB(45, 45, 60),
+		Parent = status,
+	}, { corner(7) })
+	local fill = make("Frame", {
+		Size = UDim2.fromScale(0, 1),
+		BackgroundColor3 = color,
+		Parent = back,
+	}, { corner(7) })
+	local text = make("TextLabel", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Font = FONT,
+		TextSize = 11,
+		TextColor3 = Color3.new(1, 1, 1),
+		TextStrokeTransparency = 0.5,
+		ZIndex = 2,
+		Parent = back,
+	})
+	return fill, text
+end
+
+local energyFill, energyText = bar(50, Color3.fromRGB(80, 170, 255))
+local xpFill, xpText = bar(70, Color3.fromRGB(255, 200, 60))
+
+-- Botão para trocar de poder
+local changeButton = make("TextButton", {
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -16, 0, 16),
+	Size = UDim2.fromOffset(150, 40),
+	BackgroundColor3 = DARK,
+	BackgroundTransparency = 0.2,
+	Font = FONT,
+	TextSize = 15,
+	TextColor3 = Color3.new(1, 1, 1),
+	Text = "Trocar Poder (P)",
+	Parent = gui,
+}, { corner(10), stroke() })
+
+-- Barra de habilidades (embaixo, centro)
+local hotbar = make("Frame", {
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -16),
+	Size = UDim2.fromOffset(4 * 92 + 3 * 10, 92),
+	BackgroundTransparency = 1,
+	Parent = gui,
+}, {
+	make("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		Padding = UDim.new(0, 10),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}),
+})
+
+type Slot = { Button: TextButton, Name: TextLabel, Overlay: Frame, Timer: TextLabel, Key: string }
+local slots: { Slot } = {}
+
+local function makeSlot(key: string, order: number): Slot
+	local button = make("TextButton", {
+		LayoutOrder = order,
+		Size = UDim2.fromOffset(92, 92),
+		BackgroundColor3 = DARK,
+		BackgroundTransparency = 0.15,
+		AutoButtonColor = true,
+		Text = "",
+		Parent = hotbar,
+	}, { corner(12) })
+	make("UIStroke", { Name = "Borda", Thickness = 2, Color = Color3.new(1, 1, 1), Parent = button })
+	make("TextLabel", {
+		Position = UDim2.fromOffset(6, 4),
+		Size = UDim2.fromOffset(24, 20),
+		BackgroundTransparency = 1,
+		Font = FONT,
+		TextSize = 18,
+		TextColor3 = Color3.new(1, 1, 1),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = key,
+		ZIndex = 3,
+		Parent = button,
+	})
+	local name = make("TextLabel", {
+		Position = UDim2.new(0, 4, 0, 26),
+		Size = UDim2.new(1, -8, 1, -30),
+		BackgroundTransparency = 1,
+		Font = FONT,
+		TextSize = 13,
+		TextWrapped = true,
+		TextColor3 = Color3.new(1, 1, 1),
+		Text = "-",
+		ZIndex = 3,
+		Parent = button,
+	})
+	local overlay = make("Frame", {
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.fromScale(0, 1),
+		Size = UDim2.fromScale(1, 0),
+		BackgroundColor3 = Color3.new(0, 0, 0),
+		BackgroundTransparency = 0.35,
+		ZIndex = 4,
+		Parent = button,
+	}, { corner(12) })
+	local timer = make("TextLabel", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Font = FONT,
+		TextSize = 26,
+		TextColor3 = Color3.new(1, 1, 1),
+		TextStrokeTransparency = 0.3,
+		Text = "",
+		ZIndex = 5,
+		Parent = button,
+	})
+	return { Button = button, Name = name, Overlay = overlay, Timer = timer, Key = key }
+end
+
+for i, key in Powers.Keys do
+	table.insert(slots, makeSlot(key, i))
+end
+local awakenSlot = makeSlot(Powers.Awakening.Key, #Powers.Keys + 1)
+awakenSlot.Name.Text = "Despertar"
+
+-- Avisos (centro superior)
+local notices = make("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 70),
+	Size = UDim2.fromOffset(500, 200),
+	BackgroundTransparency = 1,
+	Parent = gui,
+}, {
+	make("UIListLayout", {
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		Padding = UDim.new(0, 4),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}),
+})
+
+-- Tela de escolha de poder
+local picker = make("Frame", {
+	Name = "EscolherPoder",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromOffset(4 * 190 + 3 * 14 + 40, 330),
+	BackgroundColor3 = Color3.fromRGB(14, 14, 22),
+	BackgroundTransparency = 0.08,
+	Visible = false,
+	ZIndex = 10,
+	Parent = gui,
+}, {
+	corner(16),
+	stroke(Color3.fromRGB(160, 120, 255), 2),
+	make("UIScale", { Name = "Escala" }),
+})
+
+make("TextLabel", {
+	Position = UDim2.fromOffset(0, 14),
+	Size = UDim2.new(1, 0, 0, 36),
+	BackgroundTransparency = 1,
+	Font = FONT,
+	TextSize = 28,
+	TextColor3 = Color3.new(1, 1, 1),
+	Text = "ESCOLHA SEU PODER",
+	ZIndex = 11,
+	Parent = picker,
+})
+
+local cardsHolder = make("Frame", {
+	Position = UDim2.fromOffset(20, 64),
+	Size = UDim2.new(1, -40, 1, -84),
+	BackgroundTransparency = 1,
+	ZIndex = 11,
+	Parent = picker,
+}, {
+	make("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		Padding = UDim.new(0, 14),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}),
+})
+
+local onPick: ((string) -> ())? = nil
+
+for i, id in Powers.Order do
+	local power = Powers.List[id]
+	local card = make("TextButton", {
+		LayoutOrder = i,
+		Size = UDim2.new(0, 190, 1, 0),
+		BackgroundColor3 = Color3.fromRGB(28, 28, 40),
+		AutoButtonColor = true,
+		Text = "",
+		ZIndex = 12,
+		Parent = cardsHolder,
+	}, { corner(12), stroke(power.Color, 2) })
+	make("Frame", {
+		Size = UDim2.new(1, 0, 0, 8),
+		BackgroundColor3 = power.Color,
+		BorderSizePixel = 0,
+		ZIndex = 13,
+		Parent = card,
+	}, { corner(4) })
+	make("TextLabel", {
+		Position = UDim2.fromOffset(10, 16),
+		Size = UDim2.new(1, -20, 0, 26),
+		BackgroundTransparency = 1,
+		Font = FONT,
+		TextSize = 19,
+		TextColor3 = power.Color,
+		Text = power.Name,
+		TextWrapped = true,
+		ZIndex = 13,
+		Parent = card,
+	})
+	local lines = { power.Description, "" }
+	for _, key in Powers.Keys do
+		table.insert(lines, ("[%s] %s"):format(key, power.Abilities[key].Name))
+	end
+	make("TextLabel", {
+		Position = UDim2.fromOffset(10, 48),
+		Size = UDim2.new(1, -20, 1, -58),
+		BackgroundTransparency = 1,
+		Font = Enum.Font.Gotham,
+		TextSize = 14,
+		TextColor3 = Color3.fromRGB(220, 220, 235),
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		Text = table.concat(lines, "\n"),
+		ZIndex = 13,
+		Parent = card,
+	})
+	card.Activated:Connect(function()
+		if onPick then
+			onPick(id)
+		end
+	end)
+end
+
+-- Ajusta o tamanho da tela de escolha em telas pequenas (celular)
+local function rescalePicker()
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	local viewport = camera.ViewportSize
+	local scale = math.min(1, (viewport.X - 20) / picker.Size.X.Offset, (viewport.Y - 20) / picker.Size.Y.Offset)
+	local uiScale = picker:FindFirstChild("Escala") :: UIScale
+	uiScale.Scale = math.max(0.3, scale)
+end
+rescalePicker()
+if workspace.CurrentCamera then
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescalePicker)
+end
+
+---------------------------------------------------------------------------
+-- API
+
+function Hud.SetPickerVisible(visible: boolean)
+	picker.Visible = visible
+end
+
+function Hud.IsPickerVisible(): boolean
+	return picker.Visible
+end
+
+function Hud.OnPowerPicked(callback: (string) -> ())
+	onPick = callback
+end
+
+function Hud.OnChangePowerClicked(callback: () -> ())
+	changeButton.Activated:Connect(callback)
+end
+
+function Hud.OnSlotClicked(callback: (string) -> ())
+	for _, slot in slots do
+		slot.Button.Activated:Connect(function()
+			callback(slot.Key)
+		end)
+	end
+	awakenSlot.Button.Activated:Connect(function()
+		callback(awakenSlot.Key)
+	end)
+end
+
+function Hud.Notify(text: string, color: Color3?)
+	local label = make("TextLabel", {
+		Size = UDim2.fromOffset(500, 30),
+		BackgroundTransparency = 1,
+		Font = FONT,
+		TextSize = 22,
+		TextColor3 = color or Color3.new(1, 1, 1),
+		TextStrokeTransparency = 0.3,
+		Text = text,
+		Parent = notices,
+	})
+	task.delay(2.5, function()
+		TweenService:Create(label, TweenInfo.new(0.5), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+		Debris:AddItem(label, 0.6)
+	end)
+end
+
+function Hud.DamageNumber(position: Vector3, amount: number, color: Color3)
+	local anchor = Instance.new("Part")
+	anchor.Anchored = true
+	anchor.CanCollide = false
+	anchor.CanQuery = false
+	anchor.CanTouch = false
+	anchor.Transparency = 1
+	anchor.Size = Vector3.one * 0.1
+	anchor.Position = position + Vector3.new(math.random() * 2 - 1, 0, math.random() * 2 - 1)
+	anchor.Parent = workspace
+
+	local billboard = make("BillboardGui", {
+		Size = UDim2.fromOffset(120, 50),
+		AlwaysOnTop = true,
+		Parent = anchor,
+	})
+	local label = make("TextLabel", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Font = FONT,
+		TextScaled = true,
+		TextColor3 = color,
+		TextStrokeTransparency = 0,
+		Text = tostring(amount),
+		Parent = billboard,
+	})
+	TweenService:Create(anchor, TweenInfo.new(0.8, Enum.EasingStyle.Quad), { Position = anchor.Position + Vector3.new(0, 4, 0) }):Play()
+	TweenService:Create(label, TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+		TextTransparency = 1,
+		TextStrokeTransparency = 1,
+	}):Play()
+	Debris:AddItem(anchor, 0.9)
+end
+
+-- Atualiza textos quando o poder muda
+local function refreshPower()
+	local power = Powers.List[player:GetAttribute("Power") or ""]
+	if not power then
+		powerLabel.Text = "Sem poder"
+		powerLabel.TextColor3 = Color3.new(1, 1, 1)
+		for _, slot in slots do
+			slot.Name.Text = "-"
+		end
+		return
+	end
+	powerLabel.Text = power.Name
+	powerLabel.TextColor3 = power.Color
+	for _, slot in slots do
+		local ability = power.Abilities[slot.Key]
+		slot.Name.Text = ability.Name
+		local border = slot.Button:FindFirstChild("Borda") :: UIStroke
+		border.Color = power.Color
+	end
+	local border = awakenSlot.Button:FindFirstChild("Borda") :: UIStroke
+	border.Color = power.Color
+end
+player:GetAttributeChangedSignal("Power"):Connect(refreshPower)
+refreshPower()
+
+local function updateSlotCooldown(slot: Slot, total: number)
+	local remaining = (player:GetAttribute("CD_" .. slot.Key) or 0) - serverNow()
+	if remaining > 0 then
+		slot.Overlay.Size = UDim2.fromScale(1, math.clamp(remaining / total, 0, 1))
+		slot.Timer.Text = if remaining < 10 then string.format("%.1f", remaining) else tostring(math.floor(remaining))
+	else
+		slot.Overlay.Size = UDim2.fromScale(1, 0)
+		slot.Timer.Text = ""
+	end
+end
+
+-- Atualiza barras e cooldowns todo frame
+RunService.RenderStepped:Connect(function()
+	local energy = player:GetAttribute("Energy") or 0
+	energyFill.Size = UDim2.fromScale(math.clamp(energy / Powers.MaxEnergy, 0, 1), 1)
+	energyText.Text = ("Energia %d / %d"):format(math.floor(energy), Powers.MaxEnergy)
+
+	local level = player:GetAttribute("Level") or 1
+	local xp = player:GetAttribute("XP") or 0
+	local need = Powers.XpForLevel(level)
+	xpFill.Size = UDim2.fromScale(math.clamp(xp / need, 0, 1), 1)
+	xpText.Text = ("XP %d / %d"):format(math.floor(xp), need)
+	levelLabel.Text = ("Nível %d%s"):format(level, if player:GetAttribute("Awakened") then "  •  DESPERTO" else "")
+
+	local power = Powers.List[player:GetAttribute("Power") or ""]
+	for _, slot in slots do
+		local ability = power and power.Abilities[slot.Key]
+		if ability then
+			updateSlotCooldown(slot, ability.Cooldown)
+			-- Escurece o nome se não houver energia
+			slot.Name.TextTransparency = if energy >= ability.Energy then 0 else 0.6
+		end
+	end
+
+	updateSlotCooldown(awakenSlot, Powers.Awakening.Cooldown)
+	if level < Powers.Awakening.MinLevel then
+		awakenSlot.Name.Text = ("Nv. %d"):format(Powers.Awakening.MinLevel)
+		awakenSlot.Name.TextTransparency = 0.5
+	else
+		awakenSlot.Name.Text = "Despertar"
+		awakenSlot.Name.TextTransparency = 0
+	end
+end)
+
+return Hud
+]]></string>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="Workspace" referent="17">
+    <Properties>
+      <string name="Name">Workspace</string>
+      <bool name="NeedsPivotMigration">false</bool>
+    </Properties>
+    <Item class="Part" referent="18">
+      <Properties>
+        <string name="Name">Baseplate</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <Color3uint8 name="Color3uint8">4212050</Color3uint8>
+        <bool name="Locked">true</bool>
+        <token name="Material">800</token>
+        <Vector3 name="Position">
+          <X>0</X>
+          <Y>-10</Y>
+          <Z>0</Z>
+        </Vector3>
+        <Vector3 name="size">
+          <X>512</X>
+          <Y>20</Y>
+          <Z>512</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="SpawnLocation" referent="19">
+      <Properties>
+        <string name="Name">SpawnLocation</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <Color3uint8 name="Color3uint8">6704614</Color3uint8>
+        <int name="Duration">3</int>
+        <token name="Material">288</token>
+        <Vector3 name="Position">
+          <X>0</X>
+          <Y>0.5</Y>
+          <Z>30</Z>
+        </Vector3>
+        <Vector3 name="size">
+          <X>12</X>
+          <Y>1</Y>
+          <Z>12</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+  </Item>
+</roblox>
